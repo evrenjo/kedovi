@@ -54,7 +54,7 @@
 <h3 id="추구하는-방향">추구하는 방향<a class="anchor" href="#추구하는-방향" aria-label="이 절 주소">#</a></h3>
 <ol><li><strong>규칙은 한 벌, 도구는 둘.</strong> 정본(<code>packs/</code> · <code>workspace.json</code>)을 고치면 Claude Code 용과 Codex 용 파일을 킷이 함께 만든다.</li><li><strong>기록이 곧 협업.</strong> AI 와 한 일은 대화창이 아니라 워크스페이스 repo 의 <code>handoffs/</code> 에 남아 팀 전체가 본다.</li><li><strong>말보다 검사.</strong> 사고에서 배운 규칙은 문장보다 훅·pre-commit·검사 도구로 남긴다.</li><li><strong>근거로 말하는 AI.</strong> 추측을 사실처럼 말하지 않고, 완료는 실행한 검증으로 말한다.</li><li><strong>결정은 사람이.</strong> 커밋·push·배포·DB 반영은 사용자 승인 뒤에만 한다. AI 서명은 붙이지 않는다.</li></ol>
 <h3 id="작동-원리">작동 원리<a class="anchor" href="#작동-원리" aria-label="이 절 주소">#</a></h3>
-<p>kedovi 은 모델 바깥에서 에이전트가 일하는 환경(하네스)을 만든다. 장치는 두 갈래다. 행동 전에 이끄는 <strong>가이드</strong>(항상 읽는 룰 · 필요할 때 여는 스킬 · 세션 시작 요약)와 행동 뒤에 결과를 보는 <strong>센서</strong>(훅 · pre-commit · 검사 명령)다. 룰은 모델이 놓칠 수 있으므로, 예외 없이 지켜야 하는 것은 훅과 검사로 옮겨 실행 도구가 매번 확인한다.</p>
+<p>이 킷은 모델 바깥에서 에이전트가 일하는 환경(하네스)을 만든다. 장치는 두 갈래다. 행동 전에 이끄는 <strong>가이드</strong>(항상 읽는 룰 · 필요할 때 여는 스킬 · 세션 시작 요약)와 행동 뒤에 결과를 보는 <strong>센서</strong>(훅 · pre-commit · 검사 명령)다. 룰은 모델이 놓칠 수 있으므로, 예외 없이 지켜야 하는 것은 훅과 검사로 옮겨 실행 도구가 매번 확인한다.</p>
 <blockquote><p class="q-src">근거: OpenAI <a href="https://openai.com/index/harness-engineering/">Harness engineering</a>, Anthropic <a href="https://code.claude.com/docs/en/best-practices">Best practices for Claude Code</a>(결정적 · 비결정적 지시 구분), Birgitta Böckeler <a href="https://www.martinfowler.com/articles/exploring-gen-ai/harness-engineering.html">Harness engineering</a>(가이드 · 센서 분류)</p></blockquote>
 <p>한 세션에서 장치가 끼는 지점:</p>
 <div class="diagram"><div class="diagram-tools"><button class="mm-zoom" type="button" title="크게 보기">확대</button><button class="mm-open" type="button" title="새 창에서 보기">새 창</button></div><pre class="mermaid">flowchart LR
@@ -172,7 +172,7 @@ source ~/.zshrc</code></pre></div>
 </div>
 <script type="application/json" id="ds-page">{"page":"index.html","kind":"doc","title":"kedovi AI 협업 워크스페이스 킷","head":"kedovi AI 협업 워크스페이스 킷 · kedovi 문서","crumb":"시작","status":"","h1":"kedovi AI 협업 워크스페이스 킷","lead":"","src":{"href":"https://github.com/evrenjo/kedovi/blob/main/README.md","name":"README.md"},"toc":[{"lvl":3,"sid":"문서-사이트","text":"문서 사이트"},{"lvl":3,"sid":"에이전트가-일하고-대화하는-방식","text":"에이전트가 일하고 대화하는 방식"},{"lvl":3,"sid":"화면","text":"화면"},{"lvl":3,"sid":"해결하는-문제","text":"해결하는 문제"},{"lvl":3,"sid":"추구하는-방향","text":"추구하는 방향"},{"lvl":3,"sid":"작동-원리","text":"작동 원리"},{"lvl":3,"sid":"구조-한눈에","text":"구조 한눈에"},{"lvl":3,"sid":"하루의-협업-모습","text":"하루의 협업 모습"},{"lvl":3,"sid":"주요-특징","text":"주요 특징"},{"lvl":2,"sid":"설치-pc-마다-1번","text":"설치 (PC 마다 1번)"},{"lvl":3,"sid":"권한-오류-eacces","text":"권한 오류 (EACCES)"},{"lvl":3,"sid":"플러그인-mcp-도구","text":"플러그인 · MCP · 도구"},{"lvl":3,"sid":"인증","text":"인증"},{"lvl":2,"sid":"시작-유형-si-분류","text":"시작 유형 (SI 분류)"},{"lvl":2,"sid":"문서-안내","text":"문서 안내"}],"prev":null,"next":{"p":"docs/quickstart.html","t":"빠른 시작","g":"시작"},"site":{"title":"kedovi 문서","logo":"ai","version":"v0.114.0","ink":true}}</script>
 <script src="assets/search.js?v=4730b372"></script>
-<script src="assets/nav.js?v=1c28b089"></script>
+<script src="assets/nav.js?v=4fb8bde7"></script>
 <script src="assets/vendor.js?v=93bbd73f"></script>
 <script src="assets/site.js?v=780ff20d"></script>
 </body>

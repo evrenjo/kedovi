@@ -95,7 +95,7 @@ flowchart LR
 
 ### 작동 원리
 
-kedovi 은 모델 바깥에서 에이전트가 일하는 환경(하네스)을 만든다. 장치는 두 갈래다. 행동 전에 이끄는 **가이드**(항상 읽는 룰 · 필요할 때 여는 스킬 · 세션 시작 요약)와 행동 뒤에 결과를 보는 **센서**(훅 · pre-commit · 검사 명령)다. 룰은 모델이 놓칠 수 있으므로, 예외 없이 지켜야 하는 것은 훅과 검사로 옮겨 실행 도구가 매번 확인한다.
+이 킷은 모델 바깥에서 에이전트가 일하는 환경(하네스)을 만든다. 장치는 두 갈래다. 행동 전에 이끄는 **가이드**(항상 읽는 룰 · 필요할 때 여는 스킬 · 세션 시작 요약)와 행동 뒤에 결과를 보는 **센서**(훅 · pre-commit · 검사 명령)다. 룰은 모델이 놓칠 수 있으므로, 예외 없이 지켜야 하는 것은 훅과 검사로 옮겨 실행 도구가 매번 확인한다.
 
 > 근거: OpenAI [Harness engineering](https://openai.com/index/harness-engineering/), Anthropic [Best practices for Claude Code](https://code.claude.com/docs/en/best-practices)(결정적 · 비결정적 지시 구분), Birgitta Böckeler [Harness engineering](https://www.martinfowler.com/articles/exploring-gen-ai/harness-engineering.html)(가이드 · 센서 분류)
 

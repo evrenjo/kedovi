@@ -132,7 +132,7 @@
 | `kedovi repo remove <이름> [--delete]` | repo 를 뺄 때 | `workspace.json` · 리뷰 대상에서 지우고 sync, 이름이 남은 문서(README 등)를 알린다. 폴더는 `--delete` 일 때만 지운다 (커밋 안 한 변경 · push 안 한 커밋이 있으면 거부) |
 | `kedovi detect` | repo 스택이 바뀌었을 때 | 코드 repo 의 기술 스택을 다시 감지하고 고친다 → repo 별 규칙이 바뀐다 |
 | `kedovi detect --hint <스택> --contains <정규식>` | 사내 라이브러리를 거쳐 쓰는 프레임워크가 감지되지 않을 때 | 감지 힌트를 `workspace.json` 의 `stackHints` 에 더하고 다시 감지한다 |
-| `kedovi version` `[--latest] [--json]` · `kedovi --version` `[-g\|--ws]` | 설치된 kedovi 과 이 프로젝트의 킷 버전을 볼 때 | `version` 은 설치된 kedovi · 이 워크스페이스 킷 · 어긋나면 할 일(`kedovi upgrade` 또는 `npm i -g`) · 이 PC 의 옛 워크스페이스를 표로, `--latest` 면 배포된 최신판도. `--version` 첫 줄은 설치판 숫자(스크립트용), 터미널이고 워크스페이스 안이면 아래에 킷 버전. `-g` = 설치판만, `--ws` = 킷만 |
+| `kedovi version` `[--latest] [--json]` · `kedovi --version` `[-g\|--ws]` | 설치된 kedovi 버전과 이 프로젝트의 킷 버전을 볼 때 | `version` 은 설치된 kedovi · 이 워크스페이스 킷 · 어긋나면 할 일(`kedovi upgrade` 또는 `npm i -g`) · 이 PC 의 옛 워크스페이스를 표로, `--latest` 면 배포된 최신판도. `--version` 첫 줄은 설치판 숫자(스크립트용), 터미널이고 워크스페이스 안이면 아래에 킷 버전. `-g` = 설치판만, `--ws` = 킷만 |
 | `kedovi list` | 워크스페이스를 찾을 때 | 이 PC 의 워크스페이스 이름·킷 버전·경로. init 으로 만들거나 그 폴더에서 `kedovi` 명령을 한 번 쓰면 오른다 (`~/.kedovi/workspaces.json`, 지운 폴더는 자동으로 빠진다) |
 | `kedovi help [번호\|명령\|--all]` | 명령을 찾을 때 | 인자 없이 = 자주 쓰는 명령과 분류 목록 (터미널이면 분류를 골라 보기). 번호 = 그 분류의 명령, 명령 이름 = 그 명령의 사용법, `--all` = 전체 |
 | `kedovi remove [이름] [--force]` | 다시 만들 때 | 이름을 주면 `kedovi list` 에서 찾아 어디서든, 없으면 지금 폴더의 워크스페이스를 비운다 (`repos/` 포함, `.git`·README·LICENSE 는 남기고 `.gitignore` 는 킷이 넣은 줄만 걷어 내 그 자리에서 다시 init 할 수 있다). 커밋·push 안 한 작업이 있으면 멈추고, 예/아니오 확인 뒤 실행된다. 워크스페이스가 아닌 곳에서 이름 없이 실행하면 안내만 한다. |
