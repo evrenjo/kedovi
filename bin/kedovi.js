@@ -34,6 +34,8 @@
  *   kedovi models limits [set k=N … | clear] [--team]   역할 에이전트 상한: 실제 적용 값과 정한 곳, 직접 값 넣기 · 지우기
  *   kedovi agent --claude|--codex [--args "<인자>"]   화면 없이 메인 에이전트
  *   kedovi list                 이 PC 에서 만들거나 쓴 워크스페이스 목록
+ *   kedovi version [--latest] [--json]   설치된 kedovi · 이 워크스페이스 킷 버전 (어긋나면 할 일). --latest = 배포된 최신판도
+ *                              kedovi --version 은 첫 줄에 설치된 kedovi, 워크스페이스 안이면 아래에 킷 버전 (-g = 설치판만 · --ws = 킷만)
  *   kedovi reset [항목,… | --all] [--yes]   이 PC 의 개인 설정을 처음 상태로 (이 PC 설정 · 텔레그램 채널 · 임시 기록 · 개인 지침 · 토큰 중 고른다). 팀 설정 · repos 는 그대로
  *   kedovi remove [이름] [--force]   워크스페이스를 비운다: 그 루트에서 실행하거나 이름으로 (kedovi list). repos/ 포함
  *   kedovi notify setup         알림 설정 화면: 개인 봇 · 자동 알림 · 양방향 대화 · 질문 방식 · 진행 현황 · 팀 방 · 시험 발송을 한 곳에서
@@ -99,10 +101,12 @@
  *   kedovi verify areas [--repo R] [--dir D] [--base B] [--run] · full [--repo R] [--cmd "명령"] · mark --repo R [--sha S] [--by "어디서"] · status [--repo R]   검증 2단: 작업마다는 바뀐 파일의 영역 시험만(vars.verify.areaMap), 전체 실제 스택 시험(vars.verify.fullCmd)은 릴리스 직전 한 번(vars.verify.fullSuite = release). full 은 무거운 시험 줄에서 돌고 통과 커밋을 기록, 릴리스 MR 때 기록이 낡았으면 경고
  *   kedovi heavy run [--name 이름] [--dir D] [--no-mise] -- <명령 …> · status [--json] · set [--slots N] [--max-load 코어당 값] [--load-wait 분] [--reset]   무거운 시험 순번: 이 PC 에서 겹치면 안 되는 시험을 줄 세워 하나씩(vars.verify.heavySlots), 줄 · 예상 시작 · 예상 끝(같은 이름의 최근 시간) · 코어당 부하 기준(vars.verify.heavyMaxLoad). 기다리는 작업도 바꾼 기준을 바로 따름 · mise 설정이 있으면 mise exec 안에서
  *   kedovi team step --unit <단위> --stage <단계> [--left "남은 단계,…"] [--done …] [--next …] [--eta HH:MM] · --end 완료|막힘|결정 필요 · board [--all] [--json]   작업 리더 진행판: 리더가 단계마다 · vars.team.leadReportMinutes 분마다 적고, 메인 · 사용자가 표로 본다 (tmux 창 없이도). 예상 종료 = 단계 종류별 실측(지난 단계 시간 · 무거운 시험 기록)의 범위, 지난 예상과 실제 비율로 보정
- *   kedovi usage [--json]   주간 사용량 속도: 사용률 · 지금 시점 기준 · 단계 · 줄어든 상한 (Pro · Max · Ultra 공통)
+ *   kedovi library find <말…> · list · add <파일|주소> --to <폴더> --summary "<한 줄>" [--ids A,B] [--people]   참고 자료: AI 자료(ai-docs) · 자료실(docs-site/자료실)을 한 번에 찾기 · 폴더별 목록 · 넣기(머리 줄 · 목록 등록, 큰 파일은 위치만)
+ *   kedovi usage [--json] · continue [<%>]   주간 사용량 속도 · 오늘 몫(남은 한도를 초기화까지 고르게): 사용률 · 단계 · 줄어든 상한. continue = 오늘 몫을 더 허용 (Pro · Max · Ultra 공통)
  *   kedovi team-mode enforce pace off|warn|block [--team]   주간 사용량 속도 조절 (Claude Code): 빠르면 상한을 줄이고 절약 단계에서 implementer-deep 밖의 Opus 호출을 Sonnet 으로 바꿔 띄운다 (기본 막기, warn 이면 알림만)
  *   kedovi team-mode enforce hold off|block [--team]   작업 리더 붙잡기 (Claude Code): 리더가 자기 팀원이 도는 채 끝내려 하면 한 번 되돌린다 (기본 막기)
  *   kedovi requests [list [--all] [--json] · set <번호> [--status 접수|진행|완료|보류|취소|물음|답함] [--agent 이름] [--result "결과"] · table · add "<요청>"]   요청 장부: 사용자 요청마다 번호 · 맡은 에이전트 · 상태 · 결과 (요청 시작 훅이 자동 기록, handoffs/<id>/topics/요청-목록.md. 알림 · 에이전트 메시지는 빼고 질문은 물음으로). 열린 업무가 있으면 답변 끝에 표
+ *   kedovi team-mode enforce library off|warn [--team]   조사 전 모은 자료: 웹 검색 · 주소 읽기 · 조사 요청 때 ai-docs · 자료실에서 맞는 자료를 먼저 알린다 (기본 알림)
  *   kedovi team-mode enforce req off|warn|block [--team]   요청 장부 (Claude Code): 요청 기록 + 열린 요청이 있는데 답변 끝에 요청 표가 없으면 한 번 되돌린다 (기본 막기, warn 은 기록만)
  *   kedovi draft list · template <형식> · check --file F [--type 형식] [--repo R] · config --file F   사람이 읽는 글의 틀과 올리기 전 검사, 환경 · 설정 파일 주석 검사: 형식 task(작업 항목) · bug(결함) · mr · done(완료 댓글) · weekly(주간보고) · report(보고 · 위키) · plan(기획 문서). 빈칸 자리표시자 · 필수 절 · 긴 글머리 · 이 PC 에만 있는 것
  *   kedovi timestamp [on|off|team] [--team]   답변 첫 줄에 요청 받은 시각(yyyy-MM-dd HH:mm:ss) 표시 (Claude Code, 기본 켜짐). 이 PC 값이 팀 값보다 먼저, team = 이 PC 값 지우기. 인자 없이 = 지금 값
@@ -621,6 +625,41 @@ function noticeNewInstall(cmd) {
     const behind = liveRegistry().filter((w) => { const v = wsVersion(w.path); return v && semverGt(installed, v); });
     if (behind.length) console.warn(`kedovi ${installed} 설치됨 (전에 ${last}). 이 PC 의 옛 버전 워크스페이스 ${behind.length}개 (${behind.map((w) => w.name).join(', ')}): 한꺼번에 올리기 kedovi upgrade --all`);
   } catch { /* 알림은 편의 기능 */ }
+}
+
+/**
+ * 버전 보기. 설치된 kedovi(전역) · 이 워크스페이스의 킷(workspace.json kit.version) · (--latest) 배포된 최신판.
+ * short(--version): 첫 줄은 언제나 설치판 숫자만 (스크립트 · 이슈 보고용). 터미널이고 워크스페이스 안이면 아래에 킷 버전과 할 일.
+ * -g · --global = 설치판만, --ws = 킷 버전만 (워크스페이스 밖이면 끝 코드 1)
+ */
+function cmdVersion(args = [], { short = false } = {}) {
+  const has = (...k) => k.some((x) => args.includes(x));
+  const cli = installedVersion();
+  const root = kit.findRoot();
+  const ws = root ? wsVersion(root) : null;
+  if (has('-g', '--global')) return console.log(cli);
+  if (has('--ws')) { if (!ws) { console.error('✖ 워크스페이스 안이 아닙니다 (workspace.json 의 kit.version 없음)'); process.exit(1); } return console.log(ws); }
+  const pkg = JSON.parse(read(path.join(KIT_ROOT, 'package.json'))).name;
+  let latest = null;
+  if (has('--latest')) {
+    const r = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['view', pkg, 'version'], { encoding: 'utf8', timeout: 15000, shell: process.platform === 'win32' });
+    latest = r.status === 0 ? String(r.stdout || '').trim() || null : null;
+  }
+  const what = !ws ? null : ws === cli ? '같음' : semverGt(cli, ws) ? '킷이 낮음: kedovi upgrade' : `설치된 kedovi 이 낮음: npm i -g ${pkg}`;
+  const newer = latest && semverGt(latest, cli) ? `새 판 있음: npm i -g ${pkg}` : latest ? '최신' : null;
+  if (has('--json')) return console.log(JSON.stringify({ cli, workspace: ws, root: root || null, latest, package: pkg }, null, 2));
+  if (short) {
+    console.log(cli);
+    if (process.stdout.isTTY && ws) console.log(`워크스페이스 ${path.basename(root)} 킷 ${ws} (${what})`);
+    return;
+  }
+  const rows = [['설치된 kedovi', cli, newer || (latest === null && has('--latest') ? '최신판 확인 못 함' : '')], ['이 워크스페이스 킷', ws || '-', ws ? what : '워크스페이스 밖']];
+  if (latest) rows.push(['배포된 최신판', latest, '']);
+  const behind = liveRegistry().filter((w) => { const v = wsVersion(w.path); return v && semverGt(cli, v) && (!root || path.resolve(w.path) !== path.resolve(root)); });
+  if (behind.length) rows.push(['이 PC 의 옛 워크스페이스', `${behind.length}개`, `${behind.map((w) => w.name).join(', ')}: kedovi upgrade --all`]);
+  const w0 = Math.max(...rows.map((r) => width(r[0]))) + 2;
+  const w1 = Math.max(...rows.map((r) => width(r[1]))) + 2;
+  for (const [a, b, c] of rows) console.log(`${padTo(a, w0)}${padTo(b, w1)}${c}`.trimEnd());
 }
 
 function cmdList() {
@@ -3119,6 +3158,7 @@ function cmdTeamMode(argv) {
     console.log(`  작업 리더 붙잡기  ${enLine('leadHold')} · 작업 리더가 자기 팀원이 도는 채 차례를 끝내려 하면 한 번 되돌려 끝남 알림을 기다리며 단계 보고를 하게 (Claude Code) · 바꾸기: kedovi team-mode enforce hold off|block [--team]`);
     const rf = ((readLocal(root).agents || {}).requestsFormat) || (t.requestsFormat) || 'codeblock';
     console.log(`  요청 표 모양  ${rf === 'markdown' ? '마크다운 표' : '코드 블록 고정폭 표'}${(readLocal(root).agents || {}).requestsFormat ? ' (이 PC)' : t.requestsFormat ? ' (팀)' : ' (기본)'} · 답변 끝 요청 표 (코드 블록은 폰 리모트 컨트롤에서도 한 덩어리) · 바꾸기: kedovi team-mode requests-format codeblock|markdown [--team]`);
+    console.log(`  조사 전 자료  ${enLine('libraryFirst')} · 웹 검색 · 주소 읽기 · 조사 요청 때 모은 자료(ai-docs · docs-site/자료실)에서 맞는 것을 먼저 알림 · 찾기: kedovi library find · 바꾸기: kedovi team-mode enforce library off|warn [--team]`);
     console.log(`  요청 장부  ${enLine('requestLedger')} · 사용자 요청마다 번호 · 맡은 에이전트 · 상태 · 결과를 적고(handoffs/<id>/topics/요청-목록.md), 열린 요청이 있는데 답변 끝에 표가 없으면 한 번 되돌리기 (Claude Code, warn 이면 기록만) · 보기: kedovi requests · 바꾸기: kedovi team-mode enforce req off|warn|block [--team]`);
     console.log(`  리뷰 전 검사  ${enLine('checkBeforeReview')} · 리뷰를 맡기는 지시서에 「검사: <명령> 통과」 줄이 없으면 · 바꾸기: kedovi team-mode enforce check off|warn|block [--team]`);
     console.log('  요금제 바꾸기: kedovi ai (화면) · kedovi ai plan claude|gpt <요금제>');
@@ -3141,10 +3181,10 @@ function cmdTeamMode(argv) {
     if (!a1 || !a2 || (a2 !== '-' && !/^(claude|codex):\S+$/.test(a2))) fail('사용법: kedovi team-mode prefer <역할> <claude|codex>:<모델> [--team]  (지우기: prefer <역할> -)');
     edit((x) => { const pr = { ...(x.prefer || {}) }; if (a2 === '-') delete pr[a1]; else pr[a1] = a2; const y = { ...x, prefer: pr }; if (!Object.keys(pr).length) delete y.prefer; return y; });
   } else if (cmd === 'enforce') {
-    const key = { pace: 'usagePace', name: 'teammateName', roster: 'rosterAnnounce', review: 'reviewBeforePush', idle: 'idleTeammates', status: 'waitStatus', ask: 'decisionAsk', run: 'longRunning', check: 'checkBeforeReview', plan: 'planFirst', answer: 'answerFirst', main: 'mainDelegate', msg: 'midTurnMessages', browser: 'browserClose', long: 'longAnswer', report: 'agentReport', screens: 'screenChecklist', perm: 'permissionAsk', draft: 'draftCheck', hold: 'leadHold', req: 'requestLedger' }[a1];
+    const key = { pace: 'usagePace', name: 'teammateName', roster: 'rosterAnnounce', review: 'reviewBeforePush', idle: 'idleTeammates', status: 'waitStatus', ask: 'decisionAsk', run: 'longRunning', check: 'checkBeforeReview', plan: 'planFirst', answer: 'answerFirst', main: 'mainDelegate', msg: 'midTurnMessages', browser: 'browserClose', long: 'longAnswer', report: 'agentReport', screens: 'screenChecklist', perm: 'permissionAsk', draft: 'draftCheck', hold: 'leadHold', req: 'requestLedger', library: 'libraryFirst' }[a1];
     if ((a1 === 'status' || a1 === 'ask' || a1 === 'msg' || a1 === 'browser' || a1 === 'long' || a1 === 'perm' || a1 === 'hold') && a2 === 'warn') fail(`사용법: kedovi team-mode enforce ${a1} off|block [--team]  (멈출 때 한 번 막거나 끈다)`);
     const lv = (v) => kit.ENFORCE_LEVELS.indexOf(v);
-    if (!key || lv(a2) < 0 || lv(a2) > lv(kit.ENFORCE_DEFAULTS[key].max)) fail('사용법: kedovi team-mode enforce pace off|warn|block · name off|warn|block · roster off|warn · review off|warn|block [--repos a,b|*] [--min-lines N] [--paths p1,p2] · idle off|warn|block [--after 분] [--remind 분] · status off|block · ask off|block · run off|warn|block [--after 분] · check off|warn|block · plan off|warn|block · answer off|warn|block · main off|warn|block · msg off|block · browser off|block · long off|block · report off|warn|block · screens off|warn|block · perm off|block · draft off|warn|block · hold off|block · req off|warn|block [--team]  (name: 팀 모드에서 이름 없는 역할 에이전트 · roster: 첫 역할 에이전트 때 구성표 알림 · review: commit · push 전 리뷰 확인 · idle: 대기로 오래 남은 팀원 알림 · status: 남은 것이 있는 채 멈출 때 상태 줄 · ask: 결정 질문을 글로 끝낼 때 · run: 오래 일하는 팀원 · 위임 · check: 리뷰 전 검사 · plan: 코드 수정 전 착수 전 확인 · answer: 질문에 먼저 답하기 · main: 메인 대화 전담 · msg: 작업 중 받은 메시지 · browser: 브라우저 닫기 · long: 긴 답은 보고 페이지로 · report: 에이전트 보고 보관 · screens: 화면 착수 전 체크리스트 · perm: 서브에이전트 권한 질문 거절 · draft: 사람이 읽는 글 형식 · hold: 팀원이 도는 채 끝내는 작업 리더 · req: 요청 장부와 답변 끝 요청 표)');
+    if (!key || lv(a2) < 0 || lv(a2) > lv(kit.ENFORCE_DEFAULTS[key].max)) fail('사용법: kedovi team-mode enforce pace off|warn|block · name off|warn|block · roster off|warn · review off|warn|block [--repos a,b|*] [--min-lines N] [--paths p1,p2] · idle off|warn|block [--after 분] [--remind 분] · status off|block · ask off|block · run off|warn|block [--after 분] · check off|warn|block · plan off|warn|block · answer off|warn|block · main off|warn|block · msg off|block · browser off|block · long off|block · report off|warn|block · screens off|warn|block · perm off|block · draft off|warn|block · hold off|block · req off|warn|block · library off|warn [--team]  (name: 팀 모드에서 이름 없는 역할 에이전트 · roster: 첫 역할 에이전트 때 구성표 알림 · review: commit · push 전 리뷰 확인 · idle: 대기로 오래 남은 팀원 알림 · status: 남은 것이 있는 채 멈출 때 상태 줄 · ask: 결정 질문을 글로 끝낼 때 · run: 오래 일하는 팀원 · 위임 · check: 리뷰 전 검사 · plan: 코드 수정 전 착수 전 확인 · answer: 질문에 먼저 답하기 · main: 메인 대화 전담 · msg: 작업 중 받은 메시지 · browser: 브라우저 닫기 · long: 긴 답은 보고 페이지로 · report: 에이전트 보고 보관 · screens: 화면 착수 전 체크리스트 · perm: 서브에이전트 권한 질문 거절 · draft: 사람이 읽는 글 형식 · hold: 팀원이 도는 채 끝내는 작업 리더 · req: 요청 장부와 답변 끝 요청 표 · library: 조사 전 모은 자료 알림)');
     const teamNow = kit.resolveModels(root, JSON.parse(read(wsFile))).teamEnforce[key];
     if (!team && lv(a2) < lv(teamNow)) fail(`이 PC 값은 팀 값(${teamNow})보다 세게만 둘 수 있습니다. 팀 값을 바꾸려면 팀장이 kedovi team-mode enforce ${a1} ${a2} --team`);
     // 리뷰 확인의 대상 · 기준은 팀 값만
@@ -3975,12 +4015,12 @@ function upgradeSummary(root, from) {
 
 /** 도움말 분류: [제목, 한 줄 설명, 명령(첫 낱말 · 「team-mode enforce」 처럼 두 낱말)]. 도움말 머리의 명령은 모두 어딘가에 들어가야 한다 (npm test) */
 const HELP_GROUPS = [
-  ['시작 · 설치', '워크스페이스 만들기 · 받기 · 작업 시작 · 킷 새 버전', ['init', 'init-docs', 'install', 'remote', 'kickoff', 'start', 'upgrade', 'list', 'remove', 'help']],
+  ['시작 · 설치', '워크스페이스 만들기 · 받기 · 작업 시작 · 킷 새 버전', ['init', 'init-docs', 'install', 'remote', 'kickoff', 'start', 'upgrade', 'list', 'version', 'remove', 'help']],
   ['AI · 모델', '연결 방식 · 메인 에이전트 · 모델 프로필 · 응답 언어 · 대화 스타일 · 기능 추천', ['agent', 'ai', 'models', 'prefs', 'timestamp', 'suggest']],
   ['프로젝트 설정', '유형 · 분야 · 진행 방식 · repo · 스택 · 규칙 · 구조 검사 · 쓰기 보고서 · 외부 API 장부 · 극값 · 생성물', ['type', 'domain', 'approach', 'repo', 'detect', 'rules', 'archrules', 'views', 'writes', 'apiledger', 'extremes', 'sync', 'check', 'doctor', 'packs', 'reset']],
   ['팀', '팀 현황 · 명단 · 팀 구성', ['team', 'team-mode']],
   ['팀 규칙 점검', '리뷰 확인 · 훅이 알리거나 막는 수준', ['review', 'team-mode enforce']],
-  ['진행 · 기록', '로드맵 · 핸드오프 · 시간 예산 · 결함 측정 · 현황판 · 보고 페이지 · 글 틀 · 형식 검사 · 검증 2단 · 무거운 시험 순번 · 주간 사용량 속도 · 실행 흐름 디버깅 · 위임 · 에이전트 진행 · 화면 안내 · 작업 리더 worktree · 토론 · 옛 작업 가져오기 · 요청 장부', ['plan', 'handoff', 'budget', 'defects', 'board', 'report', 'draft', 'verify', 'heavy', 'usage', 'trace', 'delegate', 'agents', 'tips', 'worktree', 'debate', 'import', 'tidy', 'requests']],
+  ['진행 · 기록', '로드맵 · 핸드오프 · 시간 예산 · 결함 측정 · 현황판 · 보고 페이지 · 글 틀 · 형식 검사 · 검증 2단 · 무거운 시험 순번 · 주간 사용량 속도 · 참고 자료 · 실행 흐름 디버깅 · 위임 · 에이전트 진행 · 화면 안내 · 작업 리더 worktree · 토론 · 옛 작업 가져오기 · 요청 장부', ['plan', 'handoff', 'budget', 'defects', 'board', 'report', 'draft', 'verify', 'heavy', 'usage', 'library', 'trace', 'delegate', 'agents', 'tips', 'worktree', 'debate', 'import', 'tidy', 'requests']],
   ['문서', '문서 사이트 · ID 찾기 · 화면설계서 · 데이터 설계 검사', ['docs', 'screens', 'datamodel']],
   ['알림 · 연동', '텔레그램 · 비밀값 · GitLab · 운영 배포 · 운영 검증', ['notify', 'secret', 'gitlab', 'release', 'ops']],
 ];
@@ -4223,6 +4263,7 @@ async function main() {
     case 'report': return runWsTool('report.js', rest);
     case 'verify': return runWsTool('verify.js', rest.map((a, i) => (rest[i - 1] === '--dir' ? path.resolve(a) : a)));
     case 'usage': return runWsTool('usage.js', rest);
+    case 'library': return runWsTool('library.js', rest);
     case 'requests': return runWsTool('requests.js', rest);
     case 'heavy': { const d = rest.indexOf('--'); const head = d >= 0 ? rest.slice(0, d) : rest; return runWsTool('heavy.js', head.includes('--dir') || head[0] !== 'run' ? rest.map((a, i) => (rest[i - 1] === '--dir' && (d < 0 || i < d) ? path.resolve(a) : a)) : [...head, '--dir', process.cwd(), ...(d >= 0 ? rest.slice(d) : [])]); }
     case 'draft': return runWsTool('draft.js', rest.map((a, i) => (rest[i - 1] === '--file' ? path.resolve(a) : a)));
@@ -4258,8 +4299,9 @@ async function main() {
       const r = spawnSync(process.execPath, [tool, ...rest], { stdio: 'inherit' });
       return process.exit(r.status == null ? 1 : r.status);
     }
-    case '--version': case '-v':
-      return console.log(JSON.parse(read(path.join(KIT_ROOT, 'package.json'))).version);
+    case '--version': case '-v': case '-V': return cmdVersion(rest, { short: true });
+    case '-g': case '--global': if (rest.some((x) => ['--version', '-v', '-V'].includes(x))) return cmdVersion(['-g']); console.error(`✖ 모르는 명령: ${cmd} (설치판 버전: kedovi -g --version)`); return process.exit(1);
+    case 'version': return cmdVersion(rest);
     default: {
       const root = kit.findRoot();
       const b = root && cliBehind(root);

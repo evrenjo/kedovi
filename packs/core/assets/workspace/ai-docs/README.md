@@ -14,6 +14,18 @@ AI 가 작업에 참고하려고 모은 자료를 둔다. 사람이 읽는 정�
 
 > 참고: 파일 머리 예시는 「> 결제 대행사 API 비교 · 2026-01-15 · REQ-003」. 규칙 어긋남은 kedovi docs ai-docs 가 알린다.
 
+## 넣기 · 찾기
+
+| 할 일 | 명령 |
+|---|---|
+| 찾기 (이 폴더 · 자료실 함께) | `kedovi library find <말>` |
+| 넣기 (머리 줄 · 폴더 목록 자동) | `kedovi library add <파일 또는 주소> --to <폴더> --summary "<한 줄>"` |
+| 폴더별 목록 | `kedovi library list` |
+
+- PDF · 엑셀 같은 파일은 짝 설명 파일(`<이름>.md`)의 「요약」 절로 찾는다 (핵심 낱말 · 수치를 적는다).
+- 큰 파일(기본 10MB 넘음, `vars.library.maxMB`)은 git 에 넣지 않고 설명 파일에 공유 위치만 적는다.
+- 웹 검색 · 조사 요청 때 훅이 맞는 자료를 먼저 알린다 (끄기 `kedovi team-mode enforce library off`).
+
 ## 폴더 목록
 
 | 폴더 | 내용 |

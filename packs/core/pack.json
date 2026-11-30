@@ -119,10 +119,14 @@
     "writing.paragraphMax": { "default": "400", "desc": "한 단락 글자 수 기준. 넘으면 나누라고 알린다" },
     "writing.localIds": {
       "default": [],
-      "desc": "이 PC · 이 팀 안에서만 뜻이 있어 이슈 · MR · 댓글에 나가면 안 되는 ID 모양 (정규식 배열). 보고 링크 · .agents · 임시 폴더 · worktree · 로컬 브랜치 · push 안 한 커밋은 이미 본다"
+      "desc": "이 PC · 이 팀 안에서만 뜻이 있어 이슈 · MR · 댓글에 나가면 안 되는 ID 모양 (정규식 배열). 보고 링크 · .agents · 임시 폴더 · worktree · 로컬 브랜치 · push 안 한 커밋은 이미 본다. 워크스페이스 문서 사이트(docs-site/) 커밋에는 쓰지 않는다"
     },
     "usage.warnOver": { "default": "10", "desc": "주간 사용률이 지금 시점 기준보다 이만큼(%p) 앞서면 알림. Pro · Max · Ultra 공통 (kedovi usage)" },
     "usage.slowOver": { "default": "20", "desc": "이만큼 앞서면 줄임 단계: 리더 · 팀원 · 요청당 상한을 절반으로" },
+    "library.maxMB": { "default": "10", "desc": "kedovi library add 가 git 에 복사할 파일 크기 상한 (MB). 넘으면 짝 설명 파일에 원래 위치만 적는다" },
+    "usage.daily": { "default": "on", "desc": "하루 몫: 남은 주간 한도를 초기화까지 남은 날로 고르게 나눈 값. 오늘 몫이 절반 아래 남으면 상한 절반, 4분의 1 아래면 3분의 1, 다 쓰면 메인 요청을 한 번 멈춘다 (「계속」 이면 이어 감). off 면 주간 속도만 본다" },
+    "usage.dailyStep": { "default": "5", "desc": "하루 몫을 다 쓴 뒤 「계속」 할 때마다 더 허용할 몫 (주간 한도 %)" },
+    "usage.dailyReserve": { "default": "0", "desc": "하루 몫을 나누기 전에 남겨 둘 주간 한도 (%). 급한 일에 쓸 예비" },
     "usage.saveOver": { "default": "30", "desc": "이만큼 앞서면 절약 단계: 상한 3분의 1, implementer-deep 밖은 Opus 를 쓰지 않음" },
     "usage.minUsed": { "default": "15", "desc": "주간 사용률이 이 값(%) 아래면 속도를 보지 않는다 (창 시작 직후 오판 방지)" },
     "usage.hardPct": { "default": "90", "desc": "주간 사용률이 이 값(%) 이상이고 기준보다 앞서면 절약 단계" },

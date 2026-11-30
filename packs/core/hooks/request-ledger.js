@@ -3,7 +3,7 @@
 /*
  * 까닭: 진행판(kedovi team board)은 리더 단위만 보여서, 대화가 오가면 사용자가 말한 일이 반영됐는지 · 끝났는지 안 보인다.
  * 장부 = handoffs/<id>/topics/요청-목록.md (lib/requests.js). 상태 갱신 = kedovi requests set <번호> --status … --agent … --result …
- * UserPromptSubmit (메인): 요청을 적고 번호를 알린다. 맞장구(응 · 고마워) · 백그라운드 알림 · 다른 세션 · 에이전트 메시지는 적지 않고, 질문은 물음으로(답하면 Stop 이 닫음), 짧은 승인(진행해 · 배포해줘)은 열린 직전 요청에 붙인다.
+ * UserPromptSubmit (메인): 요청을 적고 번호를 알린다. 맞장구(응 · 고마워) · 백그라운드 알림 · 다른 세션 · 에이전트 메시지는 적지 않고, 질문은 물음으로(답하면 Stop 이 닫음), 짧은 승인(진행해 · 배포해줘)은 열린 직전 요청에 붙인다, 조작 말(일단 중단 · 그만 · 잠깐)은 직전 업무에 메모로, 30초 안에 같은 말이 다시 오면 적지 않는다.
  *   안내 문장은 세션 첫 요청과 30분마다, 그 사이는 번호만 한 줄
  * Stop (메인): 이번 요청 중 끼어 든 메시지(hooks/mid-turn-messages.js 와 같은 방식)도 적는다. 표 검사는 이번 차례에 업무 요청(새 요청 · 이어 붙인 승인 · 끼어 든 업무)이 있을 때만.
  *   열린 요청(완료 · 취소 아님)이 있는데 마지막 답변에 요청 표(코드 블록 고정폭 머리 「번호 상태 맡은 요청 결과」 + ─ 줄, 또는 마크다운 머리 「| 번호 | 요청 | … 상태 … |」)가 없으면 한 번 되돌려 붙이게 한다 (stop_hook_active 면 통과)
@@ -37,9 +37,11 @@ if (require.main === module) {
 
     if (ev === 'UserPromptSubmit') {
       const r = L.record(ROOT, id, input.prompt, {}, input);
-      // 이번 차례의 요청 종류: Stop 이 표를 요구할지 본다 (업무 요청 · 이어 붙인 승인일 때만)
+      if (r.kind === 'dup') return; // 같은 말이 30초 안에 다시 옴: 앞 차례 기록 그대로
+      // 이번 차례의 요청 종류: Stop 이 표를 요구할지 본다 (업무 요청 · 이어 붙인 승인일 때만. 물음 · 조작 말은 요구하지 않음)
       if (sid) { const tf = path.join(stateDir(ROOT), `${sid}.reqturn.json`); save(tf, { kind: r.kind, at: Date.now() }); }
       if (!r.row) return;
+      if (r.kind === 'ctl') return context(`📋 조작 말: 새 업무로 적지 않고 직전 요청 #${r.row.no} 에 메모로 붙임 (상태는 사용자 말대로 kedovi requests set ${r.row.no} --status 보류 등)`);
       if (r.kind === 'ask') return context(`📋 물음 #${r.row.no} (업무 표에 올리지 않음. 답하면 닫힘. 이 물음이 고칠 일로 이어지면 다음 요청이 업무로 올린다)`);
       const st = sid ? path.join(stateDir(ROOT), `${sid}.requests.json`) : null;
       const seen = st ? readJson(st, {}) : {};

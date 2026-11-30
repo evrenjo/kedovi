@@ -209,6 +209,10 @@
       "script": "hooks/ide-diff.js",
       "timeout": 15,
       "agents": "claude"
+    },
+    {
+      "script": "hooks/library-first.js",
+      "timeout": 5
     }
   ],
   "PreToolUse": [
@@ -309,6 +313,12 @@
     },
     {
       "script": "hooks/usage-pace.js",
+      "timeout": 5,
+      "agents": "claude"
+    },
+    {
+      "matcher": "WebSearch|WebFetch",
+      "script": "hooks/library-first.js",
       "timeout": 5,
       "agents": "claude"
     }

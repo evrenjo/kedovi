@@ -409,6 +409,7 @@ flowchart TD
 | 명령 | 하는 일 |
 |---|---|
 | `kedovi list` | 이 PC 에서 만들거나 쓴 워크스페이스 목록 |
+| `kedovi version` | 설치된 kedovi · 이 워크스페이스 킷 버전 (어긋나면 할 일). `kedovi --version` 은 첫 줄 설치판, 워크스페이스 안이면 킷 버전도 |
 | `kedovi help [번호\|명령\|--all]` | 명령 도움말: 분류별로 보기 (`kedovi --help` 는 자주 쓰는 명령 · 분류 목록만) |
 | `kedovi sync` | 정본(`packs/`·`workspace.json`)으로 생성물을 다시 만든다 |
 | `kedovi check` | 생성물이 정본과 같은지 (pre-commit 이 부른다) |
@@ -426,7 +427,8 @@ flowchart TD
 | `kedovi secret` | 비밀값(토큰): `set <이름> [--global]`(숨김 입력) · `list` · `test <이름>`(권한 · 만료) · `rm` · `import`(옛 telegram.env · gitlab-token · 환경변수에서) · `exec -- <명령>`(그 명령에만 주입). OS 저장소에 프로젝트별 · 전역으로, 값은 출력하지 않는다 |
 | `kedovi prefs` | 응답 언어(한국어 · English) · 대화 스타일(학습 · 일반 · 전문가) · 글 형식(개조식 · 서술식)과 개조식에서 뺄 대상 · 그림 미리보기(claude-mermaid). `language` · `style` · `writing` · `writing-except` 이 PC · 값 `team` 이 PC 값 지우기 · `--team` 팀 기본값(팀장) · `mermaid install` · `setup` 화면. 인자 없이 = 지금 값 |
 | `kedovi verify` | 검증 2단: `areas --repo <이름> [--run]`(바뀐 파일 → 영역 시험, `vars.verify.areaMap`) · `full`(전체 실제 스택 시험을 무거운 시험 줄에서, 통과 커밋 기록. `vars.verify.fullSuite` = release 면 릴리스 직전 한 번) · `mark` · `status` |
-| `kedovi usage` | 주간 사용량 속도: 사용률 · 지금 시점 기준 · 단계 · 줄어든 상한. 빠르면 훅이 상한을 줄인다 (`kedovi team-mode enforce pace`) |
+| `kedovi library` | 참고 자료 찾기 · 넣기: `ai-docs/` · `docs-site/자료실/` 을 한 번에. 조사 전에 훅이 맞는 자료를 먼저 알린다 (`kedovi team-mode enforce library`) |
+| `kedovi usage` | 주간 사용량 속도 · 오늘 몫: 사용률 · 단계 · 줄어든 상한. 빠르거나 오늘 몫이 줄면 훅이 상한을 줄이고, 다 쓰면 한 번 멈춘다 (`kedovi team-mode enforce pace`, 더 허용 `kedovi usage continue`) |
 | `kedovi heavy` | 무거운 시험 순번: `run [--name 이름] -- <명령>`(줄을 서고 차례에 돌림) · `status`(도는 것 · 기다리는 것 · 부하 · 예상 시작 · 끝, 같은 이름 최근 시간 기준) · `set --max-load 코어당 값`(기다리는 작업도 바로 따름) |
 | `kedovi team step` · `kedovi team board` | 작업 리더 진행판: 리더가 단계마다 · `vars.team.leadReportMinutes` 분마다 단계 · 끝난 것 · 다음 · 예상 종료를 적고, 메인 · 사용자가 표로 본다 (tmux 창 없이도). 팀원이 도는 채 끝내는 리더는 훅이 되돌린다 (`kedovi team-mode enforce hold`). 끝났거나 멈춘 단위는 저절로 닫는다. 예상 종료는 단계 종류별 실측 범위로 계산한다 (`--left` 남은 단계) |
 | `kedovi requests` | 요청 장부: `list` · `set <번호> --status … --agent … --result …` · `table`(답변 끝 표) · `add`. 요청 시작 훅이 요청마다 자동 기록하고, 열린 요청은 답변 끝 표로 보인다 (빠지면 되돌림, `kedovi team-mode enforce req`) |

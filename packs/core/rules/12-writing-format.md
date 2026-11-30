@@ -93,7 +93,7 @@ PAYMENT_TIMEOUT=30
 - 코드 표현: 파일:줄 · 소스 파일명 · 소스 경로 · 함수 호출은 막고, 클래스 · 변수 이름 모양은 알린다. 기획 repo 커밋 · 문서 사이트 점검은 알리기만 하고, 위키 repo 커밋은 막는다. 꼭 필요한 이름은 `vars.writing.codeAllow` (정규식 목록)에 더한다.
 - 쉬운 글: 긴 문장 · 가운데점 나열 · 긴 괄호 · 긴 단락 · 번역 투 · 줄인 말투 · 인사말은 알리기만 한다. 기준은 `vars.writing.sentenceMax` · `dotMax` · `parenMax` · `paragraphMax`.
 - 설정 파일 주석: `kedovi draft config --file <파일>`. 에이전트가 설정 파일을 고치면 훅이 같은 검사를 알린다. 막지 않고 값은 찍지 않는다.
-- 수준: `kedovi team-mode enforce draft off|warn|block` (기본 막기). 팀의 로컬 ID 모양은 `vars.writing.localIds` (정규식 목록)에 더한다.
+- 수준: `kedovi team-mode enforce draft off|warn|block` (기본 막기). 팀의 로컬 ID 모양은 `vars.writing.localIds` (정규식 목록)에 더한다. 워크스페이스 문서 사이트(`docs-site/`) 커밋에는 이 규칙을 쓰지 않는다 (ID 가 원래 들어 있는 문서).
 
 ### 예외 · 설정
 

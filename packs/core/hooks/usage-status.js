@@ -32,7 +32,7 @@ function main() {
   let out = '';
   const cmd = globalCommand();
   if (cmd) { const r = spawnSync('sh', ['-c', cmd], { input: raw, encoding: 'utf8', timeout: 2500, cwd: dir }); out = String(r.stdout || '').replace(/\s+$/, ''); }
-  const mark = !s.known || !s.level ? '' : s.fiveHot ? `⚠ 5시간 ${Math.round(s.five.used)}% (${s.label})` : `⚠ 주간 ${Math.round(s.used)}% (속도 +${Math.round(s.over)} · ${s.label})`;
+  const mark = !s.known || !s.level ? '' : s.dayOut ? `⚠ 오늘 몫 다 씀 (주간 ${Math.round(s.used)}%)` : s.dayLevel >= s.level && s.day && !s.fiveHot ? `⚠ 오늘 몫 ${Math.round(s.day.used * 10) / 10}/${Math.round(s.day.budget * 10) / 10}% (${s.label})` : s.fiveHot ? `⚠ 5시간 ${Math.round(s.five.used)}% (${s.label})` : `⚠ 주간 ${Math.round(s.used)}% (속도 +${Math.round(s.over)} · ${s.label})`;
   if (!out) out = s.known ? (mark || `주간 ${Math.round(s.used)}%`) : '';
   else if (mark) out += ` · ${mark}`;
   if (out) process.stdout.write(`${out}\n`);

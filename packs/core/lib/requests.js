@@ -5,6 +5,7 @@
  * 상태: 접수 · 진행 · 완료 · 보류 · 취소 (업무) · 물음 → 답함 (질문). 열린 요청 = 완료 · 취소 · 답함이 아닌 것. 답변 끝 표는 업무만
  * 적지 않는 것: 맞장구, 백그라운드 알림 · 다른 세션 · 에이전트 메시지 · 예약 실행 (사람이 보낸 말이 아님)
  * 질문(「얼마나 했어?」)은 물음으로 적고 답하면(Stop) 답함으로 닫는다. 질문 뒤 「그럼 고쳐줘」 · 「진행해」 면 그 질문을 이어 업무로 올린다
+ * 조작 말(「일단 중단」 · 「그만」 · 「잠깐」)은 새 업무로 적지 않고 열린 직전 업무에 메모로 붙인다. 같은 말이 30초 안에 다시 오면 새 줄을 만들지 않는다
  */
 'use strict';
 const fs = require('fs');
@@ -15,6 +16,7 @@ const STATUSES = ['접수', '진행', '완료', '보류', '취소', '물음', '�
 const CLOSED = ['완료', '취소', '답함'];
 const ASK = '물음';
 const FOLLOW_MS = 30 * 60000; // 질문 뒤 이만큼 안의 짧은 지시는 그 질문을 이어 업무로
+const DUP_MS = 30000; // 같은 말이 이 안에 다시 오면 한 건으로
 const HEAD = '| 번호 | 받은 때 | 요청 | 맡은 에이전트 | 상태 | 결과 |';
 const TABLE_HEAD = '| 번호 | 요청 | 맡은 에이전트 | 상태 | 결과 |';
 /** 답변 끝 표가 있나 (머리 줄 모양) */
@@ -65,8 +67,12 @@ const GO_RE = /^(진행(해|해줘|하자|해요|해 ?주세요)?|계속(해|해
 const SYSTEM_RE = /^\s*(?:<task-notification>|<teammate-message\b|<agent-message\b|<cross-session-message\b|Another Claude session sent a message|\[SYSTEM NOTIFICATION|<system-reminder>|<local-command-(?:stdout|stderr|caveat)>|<command-(?:name|message)>|<bash-(?:stdout|stderr)>|Caveat: The messages below were generated)/i;
 // 업무 요청 말: 이것이 있으면 물음 꼴이어도 업무로 본다
 const WORK_RE = /(?:해\s*(?:줘|주세요|주라|줄래|봐|보자)|하자|고쳐|바꿔|만들어|추가|넣어|빼\s*(?:줘|주세요)|지워|삭제해|배포|진행해|올려|커밋|머지|부탁|정리해|확인해\s*(?:줘|주세요)|찾아\s*(?:줘|봐)|분석해|조사해|작성해|구현|적용해|반영해|설치해|붙여|돌려\s*(?:줘|봐))/;
-// 물음 꼴: 물음표 · 물음 어미 · 물음 낱말(얼마나 · 어디 · 왜 …) · 「알려줘 · 보여줘」
-const ASK_RE = /[?？]\s*$|(?:나요|까요|니|냐|는지|인지|인가요?|던가|는가|죠|지요|ㄹ까|을까|일까|어때|어때요)\s*[.~]*$|(?:^|\s)(?:얼마나|언제|어디|어디까지|왜|뭐|무엇|몇|어떻게|어떤|어느|누가|혹시)(?:\s|$|[가-힣])|(?:알려|보여)\s*(?:줘|주세요)/;
+// 묻는 동사: 「알아줘 · 알아봐 · 설명해줘 · 알려줘 · 보여줘」 는 업무 말(해줘)에 걸리지 않게 업무 판정 전에 뺀다
+const ASK_VERB_RE = /(?:알아\s*(?:줘|봐|봐\s*줘|주세요|봐\s*주세요)|설명해\s*(?:줘|주세요|봐)|(?:알려|보여)\s*(?:줘|주세요))/g;
+// 물음 꼴: 물음표(문장 중간도) · 물음 어미 · 물음 낱말(얼마 · 어디 · 왜 · 궁금 …) · 「맞음 · 됨 · 되나 · 없나 · 있나 · 이상한데」 · 묻는 동사
+const ASK_RE = /[?？]|(?:나요|까요|니|냐|는지|인지|인가요?|던가|는가|죠|지요|ㄹ까|을까|일까|어때|어때요)\s*[.~]*$|(?:^|\s)(?:얼마|언제|어디|왜|뭐|뭔|무엇|몇|어떻게|어떤|어느|누가|혹시|궁금)|(?:맞음|맞나|맞아\?|됨|되나|돼나|없나|있나|않나|없냐|있냐|이상한데|이상해|이상하네)(?:\s|$|[.~!]|고)|알아\s*(?:줘|봐|주세요)|설명해\s*(?:줘|주세요|봐)|(?:알려|보여)\s*(?:줘|주세요)/;
+// 조작 말: 하던 일을 멈추거나 미루는 말. 새 업무가 아니라 열린 직전 업무의 메모
+const CTL_RE = /(?:중단|중지|멈춰|멈추|그만|잠깐|스톱|나중에|이따가?|stop|hold)/i;
 
 const two = (n) => String(n).padStart(2, '0');
 const stamp = (d = new Date()) => `${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
@@ -84,7 +90,8 @@ function summarize(text) {
 }
 
 /**
- * 요청 종류: skip = 빈 것 · system = 사람이 보낸 말이 아님 · ack = 맞장구 · go = 직전 열린 요청에 붙임 · ask = 물음 · new = 새 업무
+ * 요청 종류: skip = 빈 것 · system = 사람이 보낸 말이 아님 · ack = 맞장구 · go = 직전 열린 요청에 붙임 · ctl = 조작 말(직전 업무에 메모) · ask = 물음 · new = 새 업무
+ * 업무 말과 물음 꼴이 함께 있으면 업무 (묻는 동사 「알아줘 · 설명해줘」 는 업무 말로 치지 않는다)
  * meta = 훅 입력에 출처가 있으면 ({ origin: { kind }, prompt_source }) 그것을 먼저 본다
  */
 function kindOf(text, meta = {}) {
@@ -97,7 +104,9 @@ function kindOf(text, meta = {}) {
   if (!s) return 'skip';
   if (s.length <= 20 && ACK_RE.test(s)) return 'ack';
   if (s.length <= 20 && GO_RE.test(s)) return 'go';
-  if (ASK_RE.test(s) && !WORK_RE.test(s)) return 'ask';
+  const work = WORK_RE.test(s.replace(ASK_VERB_RE, ' '));
+  if (!work && CTL_RE.test(s) && s.length <= 80) return 'ctl';
+  if (!work && ASK_RE.test(s)) return 'ask';
   return 'new';
 }
 
@@ -166,22 +175,36 @@ function add(root, id, text, { agent = '메인', at = new Date(), status = '접�
   return row;
 }
 
-/** 열린 직전 업무에 짧은 승인을 붙인다 (접수면 진행으로). 열린 업무가 없으면 null */
-function attach(root, id, text) {
+/** 열린 직전 업무에 짧은 승인을 붙인다 (접수면 진행으로, memo 면 상태는 그대로). 열린 업무가 없으면 null */
+function attach(root, id, text, { memo = false } = {}) {
   const rows = read(root, id);
   const last = [...rows].reverse().find((r) => isOpen(r) && isWork(r));
   if (!last) return null;
   const note = summarize(text);
   if (!last.text.includes(`(+ ${note})`)) last.text = `${last.text} (+ ${note})`.slice(0, SUMMARY_MAX * 2);
-  if (last.status === '접수') last.status = '진행';
+  if (!memo && last.status === '접수') last.status = '진행';
   write(root, id, rows);
   return last;
+}
+
+/** 같은 말이 DUP_MS 안에 다시 왔나 (두 번 전송 · 끼어 든 메시지와 요청이 겹칠 때). 이 PC 상태 폴더에 마지막 말을 둔다 */
+function seenRecently(root, id, text, at) {
+  const now = (at instanceof Date ? at : new Date()).getTime();
+  const key = summarize(text);
+  let f;
+  try { f = path.join(require('./workspace').stateDir(root), `requests-last-${String(id).replace(/[^\w.-]/g, '_')}.json`); } catch { return false; }
+  let last = {};
+  try { last = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { /* 처음 */ }
+  try { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify({ text: key, at: now })); } catch { /* 기록 실패 */ }
+  return last.text === key && now - Number(last.at || 0) >= 0 && now - Number(last.at || 0) <= DUP_MS;
 }
 
 /** 요청 원문을 종류대로 적는다 → { kind, row } (meta = 훅 입력의 출처) */
 function record(root, id, text, opts = {}, meta = {}) {
   const kind = kindOf(text, meta);
   if (['skip', 'ack', 'system'].includes(kind)) return { kind, row: null };
+  if (seenRecently(root, id, text, opts.at)) return { kind: 'dup', row: null };
+  if (kind === 'ctl') return { kind, row: attach(root, id, text, { memo: true }) };
   if (kind === 'ask') return { kind, row: add(root, id, text, { ...opts, status: ASK }) };
   const rows = read(root, id);
   const q = recentAsk(rows);
@@ -226,4 +249,4 @@ function table(rows, max = 12, format = 'codeblock') {
     ...(open.length > shown.length ? [`| … | 앞선 열린 요청 ${open.length - shown.length}건 (kedovi requests list) | | | |`] : [])].join('\n');
 }
 
-module.exports = { ASK, SYSTEM_RE, isAsk, isWork, closeAsks, recentAsk, NAME, STATUSES, CLOSED, HEAD, TABLE_HEAD, TABLE_RE, FORMATS, formatOf, cols, fit, fileOf, summarize, kindOf, read, write, isOpen, add, attach, record, set, table };
+module.exports = { ASK, SYSTEM_RE, DUP_MS, seenRecently, isAsk, isWork, closeAsks, recentAsk, NAME, STATUSES, CLOSED, HEAD, TABLE_HEAD, TABLE_RE, FORMATS, formatOf, cols, fit, fileOf, summarize, kindOf, read, write, isOpen, add, attach, record, set, table };

@@ -10,7 +10,7 @@
  *                                          issue = 작업 항목 · 결함 중 맞는 쪽, comment · wiki = 필수 절 없이. repo 에 GitLab · GitHub 틀이 있으면 그 절이 먼저
  *   config --file F [--file G …]         환경 · 설정 파일 주석: 긴 줄 · 한 줄 여러 문장 · 가운데점 나열 · 작업 경위 · 값 뒤 주석 · 설명 없는 키(.env.example). 알림만, 값은 찍지 않는다
  *   staged <repo 폴더> [--only <폴더/>]    커밋 훅용: 올리려는 md 의 더한 줄만 본다. 새 문서는 같은 폴더 _template.md 의 절까지 (README 는 목록이라 절을 보지 않는다).
- *                                          코드 표현은 위키 repo 만 막고 기획 repo 는 알린다. --only = 그 폴더 안 md 만 (워크스페이스 훅: --only docs-site/)
+ *                                          코드 표현은 위키 repo 만 막고 기획 repo 는 알린다. --only = 그 폴더 안 md 만 (워크스페이스 훅: --only docs-site/, 팀 ID 규칙 localIds 는 보지 않음)
  * 수준 agents.enforce.draftCheck: block(기본) = 걸리면 exit 1 · warn = 알리고 통과 · off = 보지 않음 (kedovi team-mode enforce draft)
  */
 'use strict';
@@ -73,6 +73,8 @@ function cmdStaged() {
   const ws = readJson(path.join(ROOT, 'workspace.json'));
   const local = readJson(path.join(ROOT, '.agents', 'local.json'));
   const v = D.varsOf(ws);
+  // 팀 ID(vars.writing.localIds)는 밖에서 읽는 글(이슈 · MR · 위키)용. 워크스페이스 문서 사이트는 화면 · 정책 ID 가 원래 들어 있어 빼고, 임시 폴더 · .agents 같은 이 PC 경로는 그대로 본다
+  const localPatterns = only === 'docs-site/' ? [] : v.localPatterns;
   const bullets = D.bulletsFor(D.prefsOf(ws, local), 'plan');
   // 문서 사이트가 되는 기획 repo 는 옛 문서가 많아 알림부터, 위키 repo 는 새 글부터 막는다
   let wiki = false;
@@ -104,7 +106,7 @@ function cmdStaged() {
         sections = fs.readFileSync(tpl, 'utf8').split('\n').map((l) => /^#{2,3}\s+(.+)$/.exec(l.trim())).filter((m) => m && !/[<>]/.test(m[1])).map((m) => [m[1].trim()]);
       } catch { sections = null; }
     }
-    const hits = D.check(text, { sections: sections || null, bullets, bulletMax: v.bulletMax, localPatterns: v.localPatterns, codeAllow: v.codeAllow, codeSoft: !wiki, style: v.style, added: added || undefined });
+    const hits = D.check(text, { sections: sections || null, bullets, bulletMax: v.bulletMax, localPatterns, codeAllow: v.codeAllow, codeSoft: !wiki, style: v.style, added: added || undefined });
     all = all.concat(hits.map((h) => ({ ...h, file: f })));
   }
   if (!all.length) return 0;

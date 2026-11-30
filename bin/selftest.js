@@ -2200,6 +2200,18 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
     const quietTurn = !rl('Stop', 'req-6', { last_assistant_message: '알림 확인.' }).trim();
     const noRepeat = /"decision":"block"/.test(workBlock) && /다시 쓰지 말고/.test(workBlock) && quietTurn;
     req('set', String(rows().filter((r) => /필터도 고쳐/.test(r.text)).pop().no), '--status', '완료');
+    // 구어체 질문 · 조작 말 · 두 번 전송: 질문은 물음(표 요구 없음), 「일단 중단」 은 직전 업무 메모, 같은 말 30초 안은 한 건
+    const kinds = [['고치는거 얼마 안걸리나? 30분 후 나가야함', 'ask'], ['그 방법이 없냐고 물어본거야 모르면 찾아보고 적용 가능한지를 알아줘', 'ask'], ['이거 맞음 뭔가 이상한데', 'ask'], ['아니 노트북을 가지고 나가야해서 그럼 일단 그럼 중단', 'ctl'], ['릴리스 얼마나 했어?', 'ask'], ['그럼 고쳐줘', 'new'], ['진행해', 'go'], ['이 구조 설명해줘', 'ask'], ['나중에 로그인 화면도 고쳐줘', 'new'], ['이거 왜 안돼? 고쳐줘', 'new']];
+    const kindOk = kinds.every(([s, k]) => L.kindOf(s) === k);
+    rl('UserPromptSubmit', 'req-7', { prompt: '결제 화면 버튼 색 고쳐 줘' });
+    const n7 = rows().length;
+    const dupQuiet = !rl('UserPromptSubmit', 'req-7', { prompt: '결제 화면 버튼 색 고쳐 줘' }).trim() && rows().length === n7;
+    const askTurns = kinds.filter(([, k]) => k === 'ask').slice(0, 3).every(([s]) => { rl('UserPromptSubmit', 'req-7', { prompt: s }); return !/"decision":"block"/.test(rl('Stop', 'req-7', { last_assistant_message: '네, 10분이면 됩니다.' })); });
+    const ctlOut = rl('UserPromptSubmit', 'req-7', { prompt: '아니 노트북을 가지고 나가야해서 그럼 일단 그럼 중단' });
+    const work7 = rows().filter((r) => /결제 화면 버튼/.test(r.text));
+    const ctl = /조작 말/.test(ctlOut) && work7.length === 1 && /\(\+ 아니 노트북/.test(work7[0].text) && work7[0].status === '접수' && !rows().some((r) => /노트북/.test(r.text) && !/결제 화면/.test(r.text)) && !/"decision":"block"/.test(rl('Stop', 'req-7', { last_assistant_message: '멈췄습니다.' }));
+    const colloquial = kindOk && dupQuiet && askTurns && ctl;
+    req('set', String(work7[0].no), '--status', '완료');
     // 수준: off 면 아무것도 적지 않는다
     spawnSync(process.execPath, [path.join(KIT, 'bin', 'kedovi.js'), 'team-mode', 'enforce', 'req', 'off', '--team'], { cwd: dir, encoding: 'utf8' });
     const before = rows().length;
@@ -2207,8 +2219,14 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
     spawnSync(process.execPath, [path.join(KIT, 'bin', 'kedovi.js'), 'team-mode', 'enforce', 'req', 'block', '--team'], { cwd: dir, encoding: 'utf8' });
     const st = JSON.parse(fs.readFileSync(path.join(dir, '.claude', 'settings.json'), 'utf8')).hooks || {};
     const wiredReq = ['UserPromptSubmit', 'Stop'].every((ev) => JSON.stringify(st[ev] || []).includes('request-ledger'));
-    record('요청 장부 (요청마다 기록 · 답변 끝 표 검사 · kedovi requests · 알림 제외 · 물음)', recorded && ackQuiet && attached && short && secret && subQuiet && notTopic && set && tableOk && blocked && withTable && loopSafe && cli && noneQuiet && midTurn && sysQuiet && asked && answered && follow && noRepeat && off && wiredReq,
-      `기록 ${recorded} · 맞장구 제외 ${ackQuiet} · 짧은 승인은 직전 요청에 ${attached} · 두 번째부터 한 줄 ${short} · 비밀값 가림 ${!!secret} · 서브에이전트 조용 ${subQuiet} · 진행 중 작업으로 안 봄 ${notTopic} · set ${set} · 표 ${tableOk} · 표 없으면 막음 ${blocked} · 표 있으면 통과 ${withTable} · 루프 방지 ${loopSafe} · kedovi requests ${cli} · 열린 요청 없으면 조용 ${noneQuiet} · 끼어 든 메시지 ${midTurn} · 알림 · 에이전트 메시지 · 예약 제외 ${sysQuiet} · 질문은 물음 · 표 밖 ${asked} · 답하면 닫힘 ${answered} · 질문 뒤 지시는 이어서 업무 ${follow} · 업무 차례만 표 요구 · 되풀이 금지 ${noRepeat} · off ${off} · 훅 연결 ${wiredReq}`);
+    // 버전: --version 첫 줄은 설치판(터미널 아니면 한 줄만), --ws = 킷, -g = 설치판, version --json
+    const av = (...a) => spawnSync(process.execPath, [path.join(KIT, 'bin', 'kedovi.js'), ...a], { cwd: dir, encoding: 'utf8', env: { ...process.env, KEDOVI_HOME: path.join(tmp, 'kedovi-home-ver') } });
+    const kv = JSON.parse(fs.readFileSync(path.join(KIT, 'package.json'), 'utf8')).version;
+    const vj = JSON.parse(av('version', '--json').stdout || '{}');
+    const verOk = av('--version').stdout === `${kv}\n` && av('-g', '--version').stdout === `${kv}\n` && av('--version', '--ws').stdout.trim() === String(vj.workspace) && vj.cli === kv && !!vj.workspace && /이 워크스페이스 킷/.test(av('version').stdout);
+    record('kedovi --version · version (설치판 · 워크스페이스 킷)', verOk, `설치판 · 킷 · json ${verOk}`);
+    record('요청 장부 (요청마다 기록 · 답변 끝 표 검사 · kedovi requests · 알림 제외 · 물음)', recorded && ackQuiet && attached && short && secret && subQuiet && notTopic && set && tableOk && blocked && withTable && loopSafe && cli && noneQuiet && midTurn && sysQuiet && asked && answered && follow && noRepeat && colloquial && off && wiredReq,
+      `기록 ${recorded} · 맞장구 제외 ${ackQuiet} · 짧은 승인은 직전 요청에 ${attached} · 두 번째부터 한 줄 ${short} · 비밀값 가림 ${!!secret} · 서브에이전트 조용 ${subQuiet} · 진행 중 작업으로 안 봄 ${notTopic} · set ${set} · 표 ${tableOk} · 표 없으면 막음 ${blocked} · 표 있으면 통과 ${withTable} · 루프 방지 ${loopSafe} · kedovi requests ${cli} · 열린 요청 없으면 조용 ${noneQuiet} · 끼어 든 메시지 ${midTurn} · 알림 · 에이전트 메시지 · 예약 제외 ${sysQuiet} · 질문은 물음 · 표 밖 ${asked} · 답하면 닫힘 ${answered} · 질문 뒤 지시는 이어서 업무 ${follow} · 업무 차례만 표 요구 · 되풀이 금지 ${noRepeat} · 구어체 물음 · 조작 말 · 두 번 전송 (판정 ${kindOk} · 중복 ${dupQuiet} · 물음 차례 표 요구 없음 ${askTurns} · 조작 말 메모 ${ctl}) ${colloquial} · off ${off} · 훅 연결 ${wiredReq}`);
   }
   // 답변 첫 줄 시각 (UserPromptSubmit): 기본 켜짐 · 팀 값 · 이 PC 값이 먼저 · kedovi timestamp · Claude 에만
   {
@@ -2994,6 +3012,25 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
   const blocked = draft(ws).status !== 0;
   spawnSync('git', ['-C', ws, 'rm', '-q', '--cached', 'docs-site/기능/002-결제.md'], { encoding: 'utf8' });
   fs.rmSync(path.join(ws, 'docs-site', '기능', '002-결제.md'));
+  // 팀 ID(localIds)는 docs-site 커밋에서 보지 않고, .agents 같은 이 PC 경로는 그대로 막는다
+  const wsj = path.join(ws, 'workspace.json');
+  const wsBefore = fs.readFileSync(wsj, 'utf8');
+  const wj = JSON.parse(wsBefore);
+  wj.vars = { ...(wj.vars || {}), writing: { ...((wj.vars || {}).writing || {}), localIds: ['\\bSCR-\\d+\\b'] } };
+  fs.writeFileSync(wsj, JSON.stringify(wj, null, 2));
+  const idDoc = path.join(ws, 'docs-site', '화면', 'id-test.md');
+  fs.mkdirSync(path.dirname(idDoc), { recursive: true });
+  fs.writeFileSync(idDoc, '# 화면 목록\n\n| ID | 이름 |\n|---|---|\n| SCR-001 | 주문 목록 |\n');
+  spawnSync('git', ['-C', ws, 'add', 'docs-site/화면/id-test.md'], { encoding: 'utf8' });
+  spawnSync('git', ['-C', ws, 'rm', '-q', '--cached', 'docs-site/기능/001-주문.md'], { encoding: 'utf8' }); // 앞에서 함께 올라간 뼈대
+  const idOk = draft(ws).status === 0;
+  fs.appendFileSync(idDoc, '\n기록: .agents/reports/a.html\n');
+  spawnSync('git', ['-C', ws, 'add', 'docs-site/화면/id-test.md'], { encoding: 'utf8' });
+  const pathBlocked = draft(ws).status !== 0;
+  spawnSync('git', ['-C', ws, 'rm', '-q', '--cached', 'docs-site/화면/id-test.md'], { encoding: 'utf8' });
+  fs.rmSync(idDoc);
+  fs.writeFileSync(wsj, wsBefore);
+  got.push(`docs-site 팀 ID 통과 ${idOk}`, `docs-site 이 PC 경로 막음 ${pathBlocked}`);
   const hookText = fs.readFileSync(path.join(ws, '.githooks', 'pre-commit'), 'utf8');
   const hookOk = /draft\.js" staged "\$ROOT" --only docs-site\//.test(hookText) && /docs-site\.js" ai-docs --quiet/.test(hookText);
   got.push(`뼈대 커밋 통과 ${firstOk}`, `빈칸 막음 ${blocked}`, `워크스페이스 훅 ${hookOk}`);
@@ -3034,7 +3071,7 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
   const up2 = run(process.execPath, ['bin/kit.js', 'upgrade', '--from', KIT], ws);
   const up2Ok = up2.ok && has('docs-site/기능/_template.md') && fs.readFileSync(path.join(ws, 'issues', 'README.md'), 'utf8') === '# 우리 이슈\n';
   got.push(`옛 기획 repo 구조 그대로 ${oldOk}`, `upgrade 기획 repo 있음 ${upOk}`, `upgrade 기획 repo 없음 ${up2Ok}`);
-  record('워크스페이스 문서 구조 (docs-site · ai-docs · issues · .agents/site · adopt · upgrade)', skeleton && ignoreOk && noDocsWarn && built && noAi && dbOk && aiWarn && checked && showOk && ciOk && offOk && firstOk && blocked && hookOk && oneSite && dryOk && stopped && moved && oldOk && upOk && up2Ok, got.join(' · '));
+  record('워크스페이스 문서 구조 (docs-site · ai-docs · issues · .agents/site · adopt · upgrade)', skeleton && ignoreOk && noDocsWarn && built && noAi && dbOk && aiWarn && checked && showOk && ciOk && offOk && firstOk && blocked && idOk && pathBlocked && hookOk && oneSite && dryOk && stopped && moved && oldOk && upOk && up2Ok, got.join(' · '));
 }
 
 // 문서 사이트 DB 판 2 (기능 · 관계 · 바뀜 · 팀 허용 목록 · 이슈 · 게시판 · 의견 · 자료실 · API 명세) · 원격 읽기 · 쓰기(fixture, 네트워크 없음) ·

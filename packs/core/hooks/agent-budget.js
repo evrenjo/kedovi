@@ -129,8 +129,10 @@ function handle(input, ws, file) {
   let swapModel = null;
   if (paceLevel !== 'off') {
     const pace = Pace.state(wsConfig);
+    // 하루 몫을 다 쓰면 새로 맡기지 않는다 (사용자가 「계속」 하면 메인 요청 훅이 더 허용한다)
+    if (pace.known && pace.dayOut && paceLevel === 'block') return deny(`오늘 사용량 몫을 다 써 새 에이전트를 띄우지 않습니다 (${Pace.dayLine(pace.day)}). ${parent === 'main' ? '사용자에게 지금까지 결과와 남은 일을 알리고, 이어서 할지 묻는다 (「계속」 이라고 하면 몫을 더 허용한다)' : '지금 있는 결과로 단계를 마무리해 진행판에 남기고, 끝난 것 · 남은 것을 부른 쪽에 보고한다'}. 보기: kedovi usage`);
     if (pace.known && pace.level >= 2) {
-      const msg = `주간 사용량 ${pace.label} 단계 (${Pace.line(pace)})`;
+      const msg = `${pace.dayLevel >= pace.level && pace.day ? '오늘 사용량 몫' : '주간 사용량'} ${pace.label} 단계 (${Pace.line(pace)})`;
       if (paceLevel === 'block') { limits = Pace.limitsFor(limits, pace.level); paceNote = `. ${msg}, kedovi usage`; } else warns.push(`${msg}. 상한은 줄이지 않음 (알림만, agents.enforce.usagePace=warn)`);
       if (pace.level === 3 && type !== 'implementer-deep' && type !== 'fork' && (kitRole || !type || type === 'general-purpose' || ti.model) && Pace.usesTopModel(ws, type, ti.model)) {
         if (paceLevel === 'block') swapModel = `${msg}: ${type || '이 에이전트'} 를 Opus 대신 Sonnet 으로 띄웠다 (호출의 model 을 sonnet 으로 바꿈). 틀리면 비싼 구현이면 implementer-deep 으로 부른다`;
