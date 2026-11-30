@@ -1347,6 +1347,44 @@ function profileModels(cat, name, grades = {}) {
   return out;
 }
 
+/**
+ * 고른 모델이 요구하는 CLI 최소 버전 (models.json tools.<도구>[].minCli) → { claude|codex: { min, models: [id] } }
+ * effective = resolveModels().effective (main · crossReview · roles 의 모든 모델 값, "codex:<id>" 꼴 포함)
+ */
+function cliNeeds(cat, effective) {
+  const ver = (s) => String(s || '').split('.').map((n) => parseInt(n, 10) || 0);
+  const gt = (x, y) => { const a = ver(x), b = ver(y); for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]; return false; };
+  const out = {};
+  const seen = new Set();
+  const walk = (o) => {
+    if (Array.isArray(o)) return o.forEach(walk);
+    if (o && typeof o === 'object') return Object.values(o).forEach(walk);
+    if (typeof o !== 'string') return;
+    const id = o.replace(/^(claude|codex):/, '');
+    if (seen.has(id)) return;
+    seen.add(id);
+    for (const [tool, list] of Object.entries((cat && cat.tools) || {})) {
+      const m = (list || []).find((x) => x.id === id);
+      if (!m || !m.minCli) continue;
+      const cur = out[tool] || { min: '0.0.0', models: [] };
+      if (gt(m.minCli, cur.min)) cur.min = m.minCli;
+      cur.models.push(id);
+      out[tool] = cur;
+    }
+  };
+  walk(effective);
+  return out;
+}
+
+/** CLI 버전 문자열(「codex-cli 0.172.0」 · 「2.1.332 (Claude Code)」)이 min 보다 낮은가. 버전을 못 읽으면 false */
+function cliBelow(versionText, min) {
+  const m = String(versionText || '').match(/(\d+)\.(\d+)\.(\d+)/);
+  if (!m) return false;
+  const a = [m[1], m[2], m[3]].map(Number), b = String(min).split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] < b[i];
+  return false;
+}
+
 /** 모델 값 풀기 — "codex:gpt-6.1-sol" 이면 { tool: 'codex', model }, 아니면 그 칸의 도구 */
 function splitModel(value, tool) {
   const m = String(value || '').match(/^(claude|codex):(.+)$/);
@@ -2249,7 +2287,7 @@ function cmdSync(root, { quiet, soft } = {}) {
       const f = found[t];
       const name = t === 'codex' ? 'ChatGPT' : 'Claude';
       if (f.raw && !f.id) warnings.push(`${name} 로그인 요금제 값 '${f.raw}' 가 카탈로그에 없습니다. kedovi ai 에서 가장 가까운 요금제를 고르세요 (고르기 전에는 빠듯으로 봅니다)`);
-      else if (f.id && opts.plans[t] && f.id !== opts.plans[t]) warnings.push(`${name} 요금제가 바뀐 것 같습니다 (로그인: ${f.id} · 저장: ${opts.plans[t]}). 맞으면 kedovi ai plan ${t} ${f.id}`);
+      else if (f.id && opts.plans[t] && f.id !== opts.plans[t]) { const lb = (id) => ((((cat.plans || {})[t]) || []).find((p) => p.id === id) || {}).label || id; warnings.push(`${name} 요금제가 바뀐 것 같습니다 (로그인: ${lb(f.id)} · 저장: ${lb(opts.plans[t])}). 맞으면 kedovi ai plan ${t} ${f.id}`); }
       if (f.raw && !f.id && !opts.plans[t]) rooms[t] = { plan: null, label: '처음 보는 요금제', room: 'tight' };
     }
   }
@@ -3061,4 +3099,4 @@ function main() {
 
 main();
 
-module.exports = { initialCommit, suggestGroups, remoteNamespace, LIMIT_KEYS, LIMIT_DEFAULTS, claudeRoom, claudeModelEnv, hasFamily, gatewayAliasFix, gatewayAliasCheck, gatewayAliasHint, gatewayFetchNotices, scanGuides, fillGuides, guideChanges, GUIDE_MODES, isGuideMode, hintedCatalog, parseRepos, repoLanguages, labelLanguages, ruleRepos, projectRulesPinning, fillLanguages, loadLanguages, claudeKey, window1m, claudeWindow, SECRET_PATTERNS, secretHits, repoRel, repoSafe, ENFORCE_LEVELS, ENFORCE_DEFAULTS, APPROACHES, missingTypePacks, ensurePlan, roleGrades, teamOptions, teamSection, loadCatalogFor, loginPlanValues, detectPlans, vendorRooms, profileRank, profileLabel, profileNotice, countPicks, applyAccess, normalizeAccess, gatewayVendors, gatewayId, startToolOf, migrateTypes, lockState, generate, buildAgentFiles, splitModel, fillLocalRemotes, installRepos, effortOf, profileModels, fillStackPaths, setStackPaths, detectLine, addStackHint, HINT_HELP, auditModels, resolveModels, stacksLabel, stackLabel, loadLayers, LAYER_PACKS, folderState, HOSTS, inferHost, hostOf, detectRepos, loadCatalog, repoPacks, PROJECT_NAME, PROJECT_NAME_RULE, PROJECT_TYPES, TYPE_RULES, DOMAINS, DOMAIN_RULES, ensureProfile, REPO_KINDS, REPOS_DIR, LOCAL_CONFIG, initWorkspace, cmdInstall, cmdSync, cmdCheck, loadWorkspace, findRoot, kitRoot, isGitUrl };
+module.exports = { cliNeeds, cliBelow, initialCommit, suggestGroups, remoteNamespace, LIMIT_KEYS, LIMIT_DEFAULTS, claudeRoom, claudeModelEnv, hasFamily, gatewayAliasFix, gatewayAliasCheck, gatewayAliasHint, gatewayFetchNotices, scanGuides, fillGuides, guideChanges, GUIDE_MODES, isGuideMode, hintedCatalog, parseRepos, repoLanguages, labelLanguages, ruleRepos, projectRulesPinning, fillLanguages, loadLanguages, claudeKey, window1m, claudeWindow, SECRET_PATTERNS, secretHits, repoRel, repoSafe, ENFORCE_LEVELS, ENFORCE_DEFAULTS, APPROACHES, missingTypePacks, ensurePlan, roleGrades, teamOptions, teamSection, loadCatalogFor, loginPlanValues, detectPlans, vendorRooms, profileRank, profileLabel, profileNotice, countPicks, applyAccess, normalizeAccess, gatewayVendors, gatewayId, startToolOf, migrateTypes, lockState, generate, buildAgentFiles, splitModel, fillLocalRemotes, installRepos, effortOf, profileModels, fillStackPaths, setStackPaths, detectLine, addStackHint, HINT_HELP, auditModels, resolveModels, stacksLabel, stackLabel, loadLayers, LAYER_PACKS, folderState, HOSTS, inferHost, hostOf, detectRepos, loadCatalog, repoPacks, PROJECT_NAME, PROJECT_NAME_RULE, PROJECT_TYPES, TYPE_RULES, DOMAINS, DOMAIN_RULES, ensureProfile, REPO_KINDS, REPOS_DIR, LOCAL_CONFIG, initWorkspace, cmdInstall, cmdSync, cmdCheck, loadWorkspace, findRoot, kitRoot, isGitUrl };

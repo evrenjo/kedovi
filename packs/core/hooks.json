@@ -114,6 +114,11 @@
       "script": "hooks/ide-diff.js",
       "timeout": 20,
       "agents": "claude"
+    },
+    {
+      "script": "hooks/voice-report.js",
+      "timeout": 5,
+      "agents": "claude"
     }
   ],
   "UserPromptSubmit": [
@@ -213,6 +218,11 @@
     {
       "script": "hooks/library-first.js",
       "timeout": 5
+    },
+    {
+      "script": "hooks/voice-report.js",
+      "timeout": 5,
+      "agents": "claude"
     }
   ],
   "PreToolUse": [
@@ -319,6 +329,12 @@
     {
       "matcher": "WebSearch|WebFetch",
       "script": "hooks/library-first.js",
+      "timeout": 5,
+      "agents": "claude"
+    },
+    {
+      "matcher": "AskUserQuestion",
+      "script": "hooks/voice-report.js",
       "timeout": 5,
       "agents": "claude"
     }

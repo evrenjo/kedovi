@@ -72,7 +72,7 @@
 5. `npm test` 통과 → `package.json` version 올림 (추천 변경 = patch, 형식 변경 = minor) → 커밋·push
 6. 워크스페이스는 `kedovi upgrade` 로 받는다. 팀이 직접 고른 값은 그대로 두고, 퇴역 모델만 sync 가 경고한다 (`kedovi models --migrate`)
 
-## 근거 (2026-11-11)
+## 근거 (2026-11-30)
 
 | 모델 | 벤더 권장 용도 | API 가격 (1M 토큰, 입력·출력) | 요금제 |
 |---|---|---|---|
@@ -80,11 +80,18 @@
 | Claude Opus 5.5 | 버그 수정(high), 설계(xhigh). Claude Code `default` 별칭 | $4 · $20 | Pro 이상 |
 | Claude Sonnet 5.5 | 일상 코딩 | $2 · $10 | Pro 이상 |
 | Claude Haiku 5.5 | 대량 · 반복 작업(요약 · 분류 · 압축), Opus · Sonnet 곁의 범위 좁은 서브에이전트. 복잡한 에이전틱 코딩은 Sonnet · Opus | $0.10 · $0.50 (100K 넘는 프롬프트 $0.50 · $2.50) | Pro 이상 |
-| GPT-6 Astra | 가장 까다로운 전 과정 작업 | $10 · $50 | Plus·Pro·Business·Enterprise |
-| GPT-6.1 Sol | 계획이 필요한 까다로운 에이전트 작업 ("여기서 시작") | $2 · $10 | Plus 이상 |
+| GPT-6.2 Astra (2026-11-17) | 가장 높은 성능: 복잡한 코딩 · 전문 작업 (여러 서비스에 걸친 버그 추적 등) | $8 · $40 | Plus·Pro·Business·Enterprise·Edu (Enterprise · Edu 는 관리자가 켬) |
+| GPT-6.2 Sol (2026-11-17) | 코딩 · 일상 작업의 기본 ("go-to"), Codex 새 대화 기본 | $2 · $10 | 위와 같음 |
+| GPT-6 Astra | 이전 세대 최고 모델 | $10 · $50 | Plus·Pro·Business·Enterprise |
+| GPT-6.1 Sol | 이전 세대 코딩 모델 | $2 · $10 | Plus 이상 |
 | GPT-6.1 Terra | 글쓰기, 이미지 · 화면 이해, 컴퓨터 사용 (Codex CLI 0.159 이상) | $1 · $5 | 요금제별 안내 없음 |
 | GPT-6 Luna | 빠르고 범위가 좁은 반복 작업, 가벼운 서브에이전트 | $0.10 · $0.50 | Free·Go 포함 |
 
+- GPT-6.2 (2026-11-30 확인): Codex CLI 0.171 이상에서만 돈다. 0.165 는 「not supported when using Codex with a ChatGPT account」 로 실패, 0.172 에서 6.2 Sol · Astra 의 high · xhigh 실행 확인. CLI 모델 목록은 6.2 Sol · 6.2 Astra 를 맨 앞에 두고 6.1 Sol · 6 Astra 를 「Previous generation」 으로 표시한다. LiveBench(2026-06-25 문제 세트)에는 아직 없어, 같은 가격의 후속판이라는 점과 OpenAI 기본 모델 지정으로 6.1 Sol → 6.2 Sol, 6 Astra → 6.2 Astra(더 싸고 OpenAI 측정 TB-Science +9pt)로 바꿨다. effort 는 6.1 Sol 측정 결과(high 가 코딩 최고)를 그대로 쓴다. LiveBench 에 들어오면 다시 본다
+- CLI 최소 버전: 모델마다 `minCli`(6.2 = Codex 0.171.0 · Terra 0.159.0 · Fable 5.2 = Claude Code 2.1.321 · Haiku 5.5 = 2.1.293). 고른 모델의 CLI 가 낮으면 `kedovi doctor` 가 실패로, `kedovi start` 가 경고 한 줄로 알린다
+- 퇴역 공지 (2026-11-23): Opus 4.5(`claude-opus-4-5-20251101`) 2027-01-22 종료, 대체 Opus 5.5. Sonnet 4.5 는 2026-11-30 종료. Haiku 4.5 스냅샷은 여전히 Active
+- Claude Code 별칭 (2.1.332, 2026-11-30 확인): `opus` · `best` = Opus 5.5, `sonnet` = Sonnet 5.5(Bedrock 은 아직 Sonnet 4.5), `haiku` = Haiku 5.5(Anthropic API 밖은 Haiku 4.5), `fable` = Fable 5.2. 계정 기본값은 Pro 이상 · API = Opus 5.5, Foundry = Sonnet 5.5. Claude Code 의 effort 기본값은 네 모델 모두 `medium`
+- Fable 사용 한도: 가격 페이지는 Max · Ultra · Team 프리미엄 = 주간 한도의 50%, Pro = 사용량 크레딧. Fable 5.2 출시 글은 Pro · 표준 좌석도 주간 50% 라고 해 출처끼리 다르다 (확인 필요)
 - 요금제 (2026-10-30 변경, claude.com/pricing 2026-11-11 확인): Max 5x → **Max**(월 $100, 5시간 · 주간 Pro 의 5배), Max 20x → **Ultra**(월 $200, 주간 Pro 의 10배, 인증된 계정은 5시간 제한 없음). 로그인 값은 Max 가 그대로 `default_claude_max_5x`(이 PC 확인), Ultra 는 옛 `max_20x` 와 `ultra` 를 모두 맞춘다. 저장된 요금제 id(`max5x` · `max20x`)는 그대로 둬 이미 고른 PC 가 바뀌지 않는다. ChatGPT Pro 는 $100 · $200 · $500 등급 모두 5시간 제한이 없다.
 - Fable 5.2 는 Claude Code 2.1.321 이상, `claude -p --model fable` 로 `claude-fable-5-2` 실행 확인(2026-11-11). LiveBench 측정이 아직 없어 기본 추천에 넣지 않았다 (벤더 수치만 있음, 아래 판단 표).
 - 없는 모델: `gpt-6-mini` 는 없다(OpenAI 는 `gpt-5.4-mini` 의 대체로 Luna 를 안내). `o4-mini` 는 ChatGPT 에서 빠진 옛 모델.

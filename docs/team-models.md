@@ -182,15 +182,15 @@ flowchart TD
 |---|---|---|---|
 | 메인(리드) | Opus 5.5 (xhigh) | `opusplan` (계획 Opus · 실행 Sonnet) | Sonnet 5.5 |
 | 작업 리더 | Opus 5.5 (medium) | Sonnet 5.5 (medium) | Sonnet 5.5 (low) |
-| 분석 | Opus 5.5 (xhigh) | Opus 5.5 (high) | GPT-6.1 Sol (Codex 위임 · high) |
+| 분석 | Opus 5.5 (xhigh) | Opus 5.5 (high) | GPT-6.2 Sol (Codex 위임 · high) |
 | 설계 | Opus 5.5 (max) | Opus 5.5 (xhigh) | Sonnet 5.5 (high) |
 | 설계 문서 | Opus 5.5 (xhigh) | Sonnet 5.5 (high) | Sonnet 5.5 (medium) |
 | 구현 | Opus 5.5 (high) | Sonnet 5.5 (high) | Sonnet 5.5 |
 | 구현 (깊게) | Opus 5.5 (xhigh) | Opus 5.5 (xhigh) | Sonnet 5.5 (high) |
-| 리뷰 | GPT-6.1 Sol (Codex 위임 · high) | GPT-6.1 Sol (Codex 위임 · high) | GPT-6.1 Sol (Codex 위임 · medium) |
-| 테스트 | GPT-6.1 Sol (Codex 위임 · high) | Haiku 5.5 (xhigh) | Haiku 5.5 (xhigh) |
+| 리뷰 | GPT-6.2 Sol (Codex 위임 · high) | GPT-6.2 Sol (Codex 위임 · high) | GPT-6.2 Sol (Codex 위임 · medium) |
+| 테스트 | GPT-6.2 Sol (Codex 위임 · high) | Haiku 5.5 (xhigh) | Haiku 5.5 (xhigh) |
 | 문서화 | Haiku 5.5 | Haiku 5.5 | Haiku 5.5 |
-| 교차 검토 → Codex | GPT-6.1 Sol (high) | GPT-6.1 Sol (high) | GPT-6.1 Sol (medium) |
+| 교차 검토 → Codex | GPT-6.2 Sol (high) | GPT-6.2 Sol (high) | GPT-6.2 Sol (medium) |
 <!-- /models:claude -->
 
 **OpenAI Codex 로 실행할 때**
@@ -198,15 +198,15 @@ flowchart TD
 <!-- models:codex: node bin/models.js doc 가 packs/core/models.json 으로 쓴다. 손으로 고치지 않는다 -->
 | 역할 | 최고 | **표준** (추천 기본) | 절약 |
 |---|---|---|---|
-| 메인(리드) | GPT-6.1 Sol (high) | GPT-6.1 Sol (high) | GPT-6.1 Sol (medium) |
-| 작업 리더 | GPT-6.1 Sol (high) | GPT-6.1 Sol (medium) | GPT-6 Luna (high) |
-| 분석 | GPT-6.1 Sol (xhigh) | GPT-6.1 Sol (xhigh) | GPT-6.1 Sol (high) |
-| 설계 | Opus 5.5 (Claude 위임 · max) | GPT-6.1 Sol (xhigh) | GPT-6.1 Sol (high) |
-| 설계 문서 | GPT-6.1 Sol (xhigh) | GPT-6.1 Sol (high) | GPT-6.1 Sol (medium) |
-| 구현 | Opus 5.5 (Claude 위임 · high) | Sonnet 5.5 (Claude 위임 · high) | GPT-6.1 Sol (medium) |
-| 구현 (깊게) | Opus 5.5 (Claude 위임 · xhigh) | Opus 5.5 (Claude 위임 · xhigh) | GPT-6.1 Sol (high) |
+| 메인(리드) | GPT-6.2 Sol (high) | GPT-6.2 Sol (high) | GPT-6.2 Sol (medium) |
+| 작업 리더 | GPT-6.2 Sol (high) | GPT-6.2 Sol (medium) | GPT-6 Luna (high) |
+| 분석 | GPT-6.2 Sol (xhigh) | GPT-6.2 Sol (xhigh) | GPT-6.2 Sol (high) |
+| 설계 | Opus 5.5 (Claude 위임 · max) | GPT-6.2 Sol (xhigh) | GPT-6.2 Sol (high) |
+| 설계 문서 | GPT-6.2 Sol (xhigh) | GPT-6.2 Sol (high) | GPT-6.2 Sol (medium) |
+| 구현 | Opus 5.5 (Claude 위임 · high) | Sonnet 5.5 (Claude 위임 · high) | GPT-6.2 Sol (medium) |
+| 구현 (깊게) | Opus 5.5 (Claude 위임 · xhigh) | Opus 5.5 (Claude 위임 · xhigh) | GPT-6.2 Sol (high) |
 | 리뷰 | Opus 5.5 (Claude 위임 · xhigh) | Opus 5.5 (Claude 위임 · high) | Sonnet 5.5 (Claude 위임 · high) |
-| 테스트 | GPT-6.1 Sol (high) | GPT-6 Luna (max) | GPT-6 Luna (max) |
+| 테스트 | GPT-6.2 Sol (high) | GPT-6 Luna (max) | GPT-6 Luna (max) |
 | 문서화 | GPT-6 Luna (high) | GPT-6 Luna (medium) | GPT-6 Luna (medium) |
 | 교차 검토 → Claude | Opus 5.5 (xhigh) | Opus 5.5 (high) | Sonnet 5.5 |
 <!-- /models:codex -->
@@ -220,8 +220,8 @@ flowchart TD
 | 판단 | 근거 요약 |
 |---|---|
 | 설계·구현은 Opus 5.5 | Fable 5.1 과 전체 점수가 같고(83.2 대 83.4) 에이전틱 코딩은 더 높다(71.7 대 66.1). 값은 40% |
-| 분석은 Opus 5.5 · GPT-6.1 Sol | 추론·데이터 분석 상위. Sonnet 5.5 · Luna 는 낮아 분석에 쓰지 않는다 |
-| Codex 코딩은 GPT-6.1 Sol (high) | Astra 와 거의 같은 점수를 1/5 비용으로. effort 는 high 가 코딩에 가장 좋다 |
+| 분석은 Opus 5.5 · GPT-6.2 Sol | 추론·데이터 분석 상위. Sonnet 5.5 · Luna 는 낮아 분석에 쓰지 않는다 |
+| Codex 코딩은 GPT-6.2 Sol (high) | OpenAI 의 기본 코딩 모델 (6.1 Sol 과 같은 가격, 6.1 은 이전 세대). 6.1 Sol 의 측정에서 high 가 코딩에 가장 좋았다. Codex CLI 0.171 이상 |
 | Claude 테스트는 Haiku 5.5 (xhigh) | Luna max 와 점수가 같고(72.1 대 72.0, 에이전틱 코딩 51.4 대 51.2) 문항당 $0.013 으로 더 싸다. 같은 회사라 위임 없이 서브에이전트로 돈다 |
 | Codex 테스트는 Luna (max) | effort 를 올리면 점수가 크게 오르고 문항당 $0.02 |
 | 리뷰는 상대 회사 모델 | 구현과 다른 엔진이 봐야 독립 검토가 된다 |
@@ -245,7 +245,7 @@ flowchart TD
 | 한 회사 모델만 | 메인과 같은 회사 모델로만. 교차 검토는 쓰지 않는다 |
 | 단일 모델 | 모든 역할이 메인 모델. 역할 에이전트는 그대로 불러 context 를 아낀다 |
 
-**게이트웨이**: 킷이 이 PC 의 설정(셸 환경변수 · `~/.claude/settings.json` 의 env · `~/.codex/config.toml` 의 `model_provider`)에서 찾고 `GET /v1/models` 로 모델 목록을 받아 보여 준다. 킷 모델 ID 를 게이트웨이 이름(`gpt-6.1-sol` → `codex/gpt-6.1-sol`)으로 바꿔 쓴다.
+**게이트웨이**: 킷이 이 PC 의 설정(셸 환경변수 · `~/.claude/settings.json` 의 env · `~/.codex/config.toml` 의 `model_provider`)에서 찾고 `GET /v1/models` 로 모델 목록을 받아 보여 준다. 킷 모델 ID 를 게이트웨이 이름(`gpt-6.2-sol` → `codex/gpt-6.2-sol`)으로 바꿔 쓴다.
 저장하는 것은 주소 · 키가 든 **환경변수 이름** · 모델 목록뿐이고 키 값은 어디에도 쓰지 않는다. Claude Code 에 게이트웨이 설정이 없으면 `kedovi start` 가 저장한 주소와 키 환경변수로 잇는다. 게이트웨이에 새 모델이 올라오면 `kedovi ai refresh`.
 
 확인한 동작 (2026-09-30, Claude Code 2.1.284 · Codex 0.158, 게이트웨이 1곳): Claude Code 는 게이트웨이로 GPT 를 메인 · 하위 에이전트(읽기 · 수정 · 명령 실행)로 정상 실행하고 추론 강도도 넘긴다. Codex 안에서 Claude 모델은 도구 호출이 끊기거나 오류가 나서 쓰지 않는다 (Codex 의 Claude 역할은 계속 위임).
@@ -317,11 +317,11 @@ flowchart TD
 flowchart LR
   subgraph CC["Claude Code 로 실행 (표준)"]
     L1["리드: Claude (opusplan)"] --> A1["분석 · 설계 · 구현<br/>서브에이전트 (Opus)"]
-    L1 -->|"codex exec · 읽기"| R1["리뷰: GPT-6.1 Sol"]
+    L1 -->|"codex exec · 읽기"| R1["리뷰: GPT-6.2 Sol"]
     L1 --> T1["테스트: 서브에이전트 (Haiku 5.5)"]
   end
   subgraph CX["Codex 로 실행 (표준)"]
-    L2["리드: GPT-6.1 Sol"] --> A2["분석 · 설계<br/>Codex 에이전트 (6.1 Sol)"]
+    L2["리드: GPT-6.2 Sol"] --> A2["분석 · 설계<br/>Codex 에이전트 (6.2 Sol)"]
     L2 -->|"claude -p · 쓰기"| I2["구현: Opus"]
     L2 -->|"claude -p · 읽기"| R2["리뷰: Opus"]
     L2 --> T2["테스트: Codex 에이전트 (Luna)"]

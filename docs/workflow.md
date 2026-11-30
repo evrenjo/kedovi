@@ -209,15 +209,15 @@ Codex 는 역할 파일(`.codex/agents`)을 하위 에이전트에 적용하지 
 |---|---|---|---|
 | 메인(리드) | Opus 5.5 (xhigh) | `opusplan` (계획 Opus · 실행 Sonnet) | Sonnet 5.5 |
 | 작업 리더 | Opus 5.5 (medium) | Sonnet 5.5 (medium) | Sonnet 5.5 (low) |
-| 분석 | Opus 5.5 (xhigh) | Opus 5.5 (high) | GPT-6.1 Sol (Codex 위임 · high) |
+| 분석 | Opus 5.5 (xhigh) | Opus 5.5 (high) | GPT-6.2 Sol (Codex 위임 · high) |
 | 설계 | Opus 5.5 (max) | Opus 5.5 (xhigh) | Sonnet 5.5 (high) |
 | 설계 문서 | Opus 5.5 (xhigh) | Sonnet 5.5 (high) | Sonnet 5.5 (medium) |
 | 구현 | Opus 5.5 (high) | Sonnet 5.5 (high) | Sonnet 5.5 |
 | 구현 (깊게) | Opus 5.5 (xhigh) | Opus 5.5 (xhigh) | Sonnet 5.5 (high) |
-| 리뷰 | GPT-6.1 Sol (Codex 위임 · high) | GPT-6.1 Sol (Codex 위임 · high) | GPT-6.1 Sol (Codex 위임 · medium) |
-| 테스트 | GPT-6.1 Sol (Codex 위임 · high) | Haiku 5.5 (xhigh) | Haiku 5.5 (xhigh) |
+| 리뷰 | GPT-6.2 Sol (Codex 위임 · high) | GPT-6.2 Sol (Codex 위임 · high) | GPT-6.2 Sol (Codex 위임 · medium) |
+| 테스트 | GPT-6.2 Sol (Codex 위임 · high) | Haiku 5.5 (xhigh) | Haiku 5.5 (xhigh) |
 | 문서화 | Haiku 5.5 | Haiku 5.5 | Haiku 5.5 |
-| 교차 검토 → Codex | GPT-6.1 Sol (high) | GPT-6.1 Sol (high) | GPT-6.1 Sol (medium) |
+| 교차 검토 → Codex | GPT-6.2 Sol (high) | GPT-6.2 Sol (high) | GPT-6.2 Sol (medium) |
 <!-- /models:claude -->
 
 **OpenAI Codex 로 실행할 때**
@@ -225,15 +225,15 @@ Codex 는 역할 파일(`.codex/agents`)을 하위 에이전트에 적용하지 
 <!-- models:codex: node bin/models.js doc 가 packs/core/models.json 으로 쓴다. 손으로 고치지 않는다 -->
 | 역할 | 최고 | **표준** (추천 기본) | 절약 |
 |---|---|---|---|
-| 메인(리드) | GPT-6.1 Sol (high) | GPT-6.1 Sol (high) | GPT-6.1 Sol (medium) |
-| 작업 리더 | GPT-6.1 Sol (high) | GPT-6.1 Sol (medium) | GPT-6 Luna (high) |
-| 분석 | GPT-6.1 Sol (xhigh) | GPT-6.1 Sol (xhigh) | GPT-6.1 Sol (high) |
-| 설계 | Opus 5.5 (Claude 위임 · max) | GPT-6.1 Sol (xhigh) | GPT-6.1 Sol (high) |
-| 설계 문서 | GPT-6.1 Sol (xhigh) | GPT-6.1 Sol (high) | GPT-6.1 Sol (medium) |
-| 구현 | Opus 5.5 (Claude 위임 · high) | Sonnet 5.5 (Claude 위임 · high) | GPT-6.1 Sol (medium) |
-| 구현 (깊게) | Opus 5.5 (Claude 위임 · xhigh) | Opus 5.5 (Claude 위임 · xhigh) | GPT-6.1 Sol (high) |
+| 메인(리드) | GPT-6.2 Sol (high) | GPT-6.2 Sol (high) | GPT-6.2 Sol (medium) |
+| 작업 리더 | GPT-6.2 Sol (high) | GPT-6.2 Sol (medium) | GPT-6 Luna (high) |
+| 분석 | GPT-6.2 Sol (xhigh) | GPT-6.2 Sol (xhigh) | GPT-6.2 Sol (high) |
+| 설계 | Opus 5.5 (Claude 위임 · max) | GPT-6.2 Sol (xhigh) | GPT-6.2 Sol (high) |
+| 설계 문서 | GPT-6.2 Sol (xhigh) | GPT-6.2 Sol (high) | GPT-6.2 Sol (medium) |
+| 구현 | Opus 5.5 (Claude 위임 · high) | Sonnet 5.5 (Claude 위임 · high) | GPT-6.2 Sol (medium) |
+| 구현 (깊게) | Opus 5.5 (Claude 위임 · xhigh) | Opus 5.5 (Claude 위임 · xhigh) | GPT-6.2 Sol (high) |
 | 리뷰 | Opus 5.5 (Claude 위임 · xhigh) | Opus 5.5 (Claude 위임 · high) | Sonnet 5.5 (Claude 위임 · high) |
-| 테스트 | GPT-6.1 Sol (high) | GPT-6 Luna (max) | GPT-6 Luna (max) |
+| 테스트 | GPT-6.2 Sol (high) | GPT-6 Luna (max) | GPT-6 Luna (max) |
 | 문서화 | GPT-6 Luna (high) | GPT-6 Luna (medium) | GPT-6 Luna (medium) |
 | 교차 검토 → Claude | Opus 5.5 (xhigh) | Opus 5.5 (high) | Sonnet 5.5 |
 <!-- /models:codex -->
@@ -418,6 +418,7 @@ flowchart TD
 | `kedovi notify my remote done\|quiet\|send` | 리모트 컨트롤로 Claude 앱에 이어진 세션: done = 작업 끝만 텔레그램(기본, 결정은 앱이 알린다) · quiet = 쉼 · send = 모두 |
 | `kedovi notify my desk <초>\|off` | PC 앞이면(그 안에 키보드 · 마우스를 만짐, 기본 120초) 요청 결과 · 위임 끝 · 음성 알림을 보내지 않는다. 결정 대기는 보낸다 |
 | `kedovi notify my voice on\|off` | 음성 알림: 결정 질문(기본) · 끝남 보고를 읽어 음성 메시지로 (`scope` · `name <목소리>` · `test`). 대화로 "음성 켜줘" 도 된다 |
+| `kedovi voice` | 스피커 음성 보고: 채팅 「스피커 켜」 · 「스피커 꺼」 로 세션마다 켜고, 켠 세션의 답변 중 [보고] 줄을 이 PC 스피커로 읽는다 (`here on\|off` · `off --all` · `scope` · `name` · `rate` · `prefix` · `test`) |
 | `kedovi notify [my\|team …]` | 화면 없이 같은 일: `my level` · `my away` · `my setup` · `my channel on` 은 봇 토큰을 숨김 입력으로 받는다 (봇 바꾸기 `--new`). `my channel on` 은 양방향 대화(기본 꺼짐, 프로젝트마다 전용 봇, `kedovi start` 가 `--channels` 를 붙인다) |
 | `kedovi handoff find <작업>` | 핸드오프 기록 찾기 (`check` · `index` · `archive` · `organize` 도). push 뒤 핸드오프 묻기 · 자동 · 끄기는 `kedovi handoff after-push ask\|auto\|off [--bundle 시간]` |
 | `kedovi budget report` | 시간 예산 월간 집계: 끝낸 작업 수 · 예산 초과율 · 걸린 시간 중앙값 (`--month YYYY-MM`, 이력은 이 PC 만) |

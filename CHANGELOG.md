@@ -2,6 +2,18 @@
 
 `kedovi upgrade` 가 올린 버전 사이의 항목을 표로 보여 준다. 배포할 때 이번 버전 항목을 맨 위에 더한다 (`## 버전` 아래 `| 구분 | 내용 |` 표, 한 줄씩 짧게).
 
+## 0.115.0
+
+| 구분 | 내용 |
+|---|---|
+| 기능 | 스피커 음성 보고: 채팅에 「스피커 켜」 · 「스피커 꺼」 로 세션마다 켜고, 답변의 `[보고]` 줄(결론 · 결정 요청 · 실패 1~3줄)을 이 PC 스피커로 읽음. 모델 호출 없음, 여러 세션은 차례로 |
+| 기능 | `kedovi voice` (`here on\|off` · `off --all` · `scope report\|done\|decisions\|all` · `name` · `rate` · `prefix` · `test`) |
+| 변경 | Codex 추천 모델 GPT-6.1 Sol → GPT-6.2 Sol (같은 가격), 최고 설계 GPT-6 Astra → GPT-6.2 Astra (20% 쌈) |
+| 기능 | CLI 최소 버전 검사: 고른 모델에 Codex · Claude Code CLI 가 낮으면 `kedovi doctor` 실패 · `kedovi start` 경고 (6.2 = Codex 0.171 이상) |
+| 변경 | 퇴역 공지: Opus 4.5 (2027-01-22 종료, 대체 Opus 5.5) |
+| 수정 | 요금제 알림이 이름으로 (로그인: Ultra · 저장: Max), `kedovi ai plan claude ultra` 처럼 이름으로도 고름 |
+| 주의 | Codex 를 쓰는 PC 는 `npm i -g @openai/codex@latest` (0.171 이상) |
+
 ## 0.114.0
 
 | 구분 | 내용 |

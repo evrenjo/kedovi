@@ -155,7 +155,12 @@ for (const c of cases) {
     // 날짜 없는 퇴역(공지에 날짜 없이 이미 지원 중단)은 error 로, 문구에 undefined 가 없어야 한다
     const undated = kitLib.auditModels(dir, { agents: { roles: { tester: { codex: 'gpt-5.3-codex' } } } }, '2026-09-29');
     const undatedOk = undated.length === 1 && undated[0].level === 'error' && !/undefined/.test(undated[0].message);
-    record('퇴역 모델 경고', audit.length === 1 && audit[0].replacement === 'gpt-6.1-sol' && undatedOk, [...audit, ...undated].map((x) => x.message).join(' | '));
+    // 고른 모델의 CLI 최소 버전 (models.json minCli): 6.2 Sol 은 Codex 0.171 이상
+    const catN = JSON.parse(fs.readFileSync(path.join(KIT, 'packs', 'core', 'models.json'), 'utf8'));
+    const needs = kitLib.cliNeeds(catN, { main: { codex: 'gpt-6.2-sol' }, roles: { reviewer: { claude: 'codex:gpt-6.1-terra' } } });
+    const cliOk = needs.codex && needs.codex.min === '0.171.0' && needs.codex.models.join() === 'gpt-6.2-sol,gpt-6.1-terra' && kitLib.cliBelow('codex-cli 0.165.0', '0.171.0') && !kitLib.cliBelow('codex-cli 0.172.0', '0.171.0') && !kitLib.cliBelow('알 수 없음', '0.171.0');
+    record('CLI 최소 버전 (minCli · doctor · start 경고)', !!cliOk, JSON.stringify(needs));
+    record('퇴역 모델 경고', audit.length === 1 && audit[0].replacement === 'gpt-6.2-sol' && undatedOk, [...audit, ...undated].map((x) => x.message).join(' | '));
     const settings = JSON.parse(fs.readFileSync(path.join(dir, '.claude', 'settings.json'), 'utf8'));
     const hidden = JSON.stringify(settings.attribution) === JSON.stringify({ commit: '', pr: '', sessionUrl: false });
     // repos/app-api 는 git 저장소 — commit-msg 훅이 들어가 AI 서명 줄을 지우는지 실제 커밋으로 본다
@@ -170,7 +175,7 @@ for (const c of cases) {
     const codexModel = () => (fs.readFileSync(path.join(dir, '.codex', 'config.toml'), 'utf8').match(/^model = "(.+)"$/m) || [])[1];
     const got = [];
     const std = agentModel('architect') === 'opus' && agentModel('implementer') === 'sonnet' && agentModel('implementer-deep') === 'opus' && agentModel('documenter') === 'haiku'
-      && JSON.parse(fs.readFileSync(path.join(dir, '.claude', 'settings.json'), 'utf8')).model === 'opusplan' && codexModel() === 'gpt-6.1-sol';
+      && JSON.parse(fs.readFileSync(path.join(dir, '.claude', 'settings.json'), 'utf8')).model === 'opusplan' && codexModel() === 'gpt-6.2-sol';
     got.push(`표준 ${std}`);
     const localFile = path.join(dir, '.agents', 'local.json');
     const localRaw = fs.existsSync(localFile) ? fs.readFileSync(localFile, 'utf8') : null;
@@ -190,9 +195,9 @@ for (const c of cases) {
     const rich = agentModel('architect') === 'opus' && effortOf('architect') === 'max' && agentModel('implementer') === 'opus' && agentModel('tester') === 'opus'
       && effortOf('implementer') === 'high' && agentModel('implementer-deep') === 'opus' && effortOf('implementer-deep') === 'xhigh' && codexEffort('analyst') === 'xhigh' && codexEffort('documenter') === 'high'
       // Codex 세션 리뷰는 Claude 위임 (claude CLI 가 없는 PC 는 대체 모델 파일)
-      && (!fs.existsSync(path.join(dir, '.codex', 'agents', 'reviewer.toml')) || /gpt-6\.1-sol/.test(fs.readFileSync(path.join(dir, '.codex', 'agents', 'reviewer.toml'), 'utf8')))
-      && /-m gpt-6\.1-sol -c model_reasoning_effort="high"/.test(cross);
-    got.push(`팀 최고(설계 Opus max·구현 Opus high · 깊은 구현 xhigh·교차 검토 6.1 Sol high) + 직접 지정 ${rich}`);
+      && (!fs.existsSync(path.join(dir, '.codex', 'agents', 'reviewer.toml')) || /gpt-6\.2-sol/.test(fs.readFileSync(path.join(dir, '.codex', 'agents', 'reviewer.toml'), 'utf8')))
+      && /-m gpt-6\.2-sol -c model_reasoning_effort="high"/.test(cross);
+    got.push(`팀 최고(설계 Opus max·구현 Opus high · 깊은 구현 xhigh·교차 검토 6.2 Sol high) + 직접 지정 ${rich}`);
     fs.writeFileSync(wsFile, wsRaw);
     run(process.execPath, ['bin/kit.js', 'sync'], dir);
     // 이 PC 최고(팀 표준보다 높음)는 무시하고 팀 값을 쓴다. 상한도 팀 값(2 · 5)을 넘지 않는다. 팀이 allowHigherProfile 로 허용하면 적용
@@ -1161,9 +1166,9 @@ if (fs.existsSync(EXPORT_JS) && fs.existsSync(path.join(KIT, 'public', '.github'
   const delegated = !withCli.files.has('.claude/agents/reviewer.md') && !withCli.files.has('.codex/agents/reviewer.toml')
     && !withCli.files.has('.codex/agents/implementer.toml') && withCli.files.has('.claude/agents/implementer.md')
     && dc.codex.some((d) => d.role === 'reviewer' && d.tool === 'claude' && d.model === 'opus' && d.mode === 'read')
-    && dc.claude.some((d) => d.role === 'reviewer' && d.tool === 'codex' && d.model === 'gpt-6.1-sol' && d.mode === 'read')
+    && dc.claude.some((d) => d.role === 'reviewer' && d.tool === 'codex' && d.model === 'gpt-6.2-sol' && d.mode === 'read')
     && dc.codex.some((d) => d.role === 'implementer' && d.tool === 'claude' && d.model === 'sonnet' && d.mode === 'write');
-  const fellBack = /model: opus/.test(noCli.files.get('.claude/agents/reviewer.md')) && /model = "gpt-6\.1-sol"/.test(noCli.files.get('.codex/agents/implementer.toml')) && /model = "gpt-6\.1-sol"/.test(noCli.files.get('.codex/agents/reviewer.toml') || '') && warn.length === 3;
+  const fellBack = /model: opus/.test(noCli.files.get('.claude/agents/reviewer.md')) && /model = "gpt-6\.2-sol"/.test(noCli.files.get('.codex/agents/implementer.toml')) && /model = "gpt-6\.2-sol"/.test(noCli.files.get('.codex/agents/reviewer.toml') || '') && warn.length === 3;
   // 실제 워크스페이스 sync — PC 별 지침에 위임 표
   const localMd = fs.existsSync(path.join(tmp, 'team-lead', 'CLAUDE.local.md')) ? fs.readFileSync(path.join(tmp, 'team-lead', 'CLAUDE.local.md'), 'utf8') : '';
   const section = !kitLib.splitModel || /역할 위임/.test(localMd) || !require('../packs/core/lib/cli.js').findCli('codex');
@@ -1637,11 +1642,11 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
   // 리뷰는 Codex 위임 → 같은 회사 대체(opus). 테스트는 처음부터 Claude 모델(haiku)이라 그대로
   const claudeOnly = cOnly.roles.reviewer.claude === 'opus' && cOnly.roles.tester.claude === 'haiku' && !cOnly.crossReview.codex;
   const xOnly = apply({ connection: 'direct', vendors: ['codex'] });
-  const gptOnly = xOnly.roles.implementer.codex === 'gpt-6.1-sol' && kitLib.startToolOf(kitLib.normalizeAccess({ connection: 'direct', vendors: ['codex'] })) === 'codex';
+  const gptOnly = xOnly.roles.implementer.codex === 'gpt-6.2-sol' && kitLib.startToolOf(kitLib.normalizeAccess({ connection: 'direct', vendors: ['codex'] })) === 'codex';
   const single = Object.values(apply({ compose: 'single' }).roles).every((m) => !m.claude && !m.codex);
-  const gw = { models: ['claude/claude-opus-5-5', 'claude/claude-sonnet-5-5', 'claude/claude-haiku-4-5', 'codex/gpt-6.1-sol', 'codex/gpt-6-luna'], aliases: false };
+  const gw = { models: ['claude/claude-opus-5-5', 'claude/claude-sonnet-5-5', 'claude/claude-haiku-4-5', 'codex/gpt-6.1-sol', 'codex/gpt-6.2-sol', 'codex/gpt-6-luna'], aliases: false };
   const g = apply({ connection: 'gateway', gateway: gw });
-  const native = g.roles.reviewer.claude === 'codex/gpt-6.1-sol' && g.roles.analyst.claude === 'claude/claude-opus-5-5[1m]' && /^claude:claude\/claude-sonnet-5-5/.test(g.roles.implementer.codex) && g.main.codex === 'codex/gpt-6.1-sol';
+  const native = g.roles.reviewer.claude === 'codex/gpt-6.2-sol' && g.roles.analyst.claude === 'claude/claude-opus-5-5[1m]' && /^claude:claude\/claude-sonnet-5-5/.test(g.roles.implementer.codex) && g.main.codex === 'codex/gpt-6.2-sol';
   // 1M 모델의 게이트웨이 이름에는 [1m] (Claude Code 가 모르는 이름을 200k 로 본다). 옛 200k 모델 · GPT · 별칭 연결은 그대로
   const win = kitLib.gatewayId(gw, 'claude', 'haiku') === 'claude/claude-haiku-4-5' && kitLib.gatewayId(gw, 'claude', 'claude/claude-opus-5-5[1m]') === 'claude/claude-opus-5-5[1m]'
     && kitLib.gatewayId(gw, 'codex', 'gpt-6.1-sol') === 'codex/gpt-6.1-sol' && kitLib.gatewayId({ ...gw, aliases: true }, 'claude', 'opus') === 'opus'
@@ -1649,7 +1654,7 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
     && ['anthropic/Claude-Opus-5.5', 'us.anthropic.claude-opus-5-5-v1:0', 'claude-opus-5-5@20260922', 'opus-5-5'].every((n) => kitLib.gatewayId({ models: [n, 'x/claude-opus-4-1'] }, 'claude', 'opus') === `${n}[1m]`)
     && kitLib.gatewayVendors(['us.anthropic.claude-sonnet-5-5-v1:0', 'openai.gpt-6-luna']).join() === 'claude,codex';
   const gv = apply({ connection: 'gateway', gateway: gw, main: 'codex', compose: 'vendor' });
-  const gptMain = gv.main.claude === 'codex/gpt-6.1-sol' && Object.values(gv.roles).every((m) => /^codex\/gpt/.test(m.claude));
+  const gptMain = gv.main.claude === 'codex/gpt-6.2-sol' && Object.values(gv.roles).every((m) => /^codex\/gpt/.test(m.claude));
   // 게이트웨이의 haiku 가 5.5 보다 옛 버전이면 테스트는 대체 모델(GPT-6 Luna max). 5.5 가 있으면 haiku xhigh, GPT 를 못 쓰면 haiku 를 추론 강도 없이 + 경고
   const effortOf = (m, t) => (typeof (m || {}).effort === 'string' ? m.effort : ((m || {}).effort || {})[t]);
   const gwNew = apply({ connection: 'gateway', gateway: { ...gw, models: [...gw.models, 'claude/claude-haiku-5-5'] } });
@@ -2668,9 +2673,9 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
   const det = kitLib2.detectPlans(cat2, kitLib2.loginPlanValues(home));
   const detected = det.claude.id === 'max20x' && det.codex.id === 'plus';
   am('ai', 'plan', 'claude', 'max5x');
-  const changed = /Claude 요금제가 바뀐 것 같습니다 \(로그인: max20x · 저장: max5x\)/.test(am('ai', 'plan', 'gpt', 'plus').out);
+  const changed = /Claude 요금제가 바뀐 것 같습니다 \(로그인: Ultra · 저장: Max\)\. 맞으면 kedovi ai plan claude max20x/.test(am('ai', 'plan', 'gpt', 'plus').out);
   am('team-mode', 'prefer', 'reviewer', 'codex:gpt-6.1-sol');
-  const opts = /요금제: Claude Max \(넉넉\) · GPT Plus \(빠듯\) · 선호: reviewer = codex:gpt-6.1-sol/.test(local()) && /\| GPT \(빠듯\) \|/.test(local()) && !am('ai', 'plan', 'gpt', 'nope').ok;
+  const opts = /요금제: Claude Max \(넉넉\) · GPT Plus \(빠듯\) · 선호: reviewer = codex:gpt-6.1-sol/.test(local()) && /\| GPT \(빠듯\) \|/.test(local()) && !am('ai', 'plan', 'gpt', 'nope').ok && /✔ Claude 요금제: Ultra/.test(am('ai', 'plan', 'claude', 'ultra').out) && am('ai', 'plan', 'claude', 'max5x').ok;
   fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ oauthAccount: { organizationType: 'claude_mega' } }));
   const unknown = /Claude 로그인 요금제 값 'claude_mega' 가 카탈로그에 없습니다/.test(spawnSync(process.execPath, ['bin/kit.js', 'sync'], { cwd: dir, encoding: 'utf8', env }).stderr);
   const w0 = JSON.parse(fs.readFileSync(wsFile, 'utf8'));

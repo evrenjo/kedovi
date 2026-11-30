@@ -47,12 +47,12 @@ description: 워크스페이스 설정을 바꾸거나 확인하는 요청을 ke
 | 리뷰 전 검사 | `kedovi team-mode enforce check off\|warn\|block [--team]`. 막기(기본): 리뷰 위임 · 리뷰 에이전트 지시서에 「검사: <명령> 통과」 줄이 없으면 막음 (검사가 없는 변경은 「검사: 없음 (사유)」) | 이 PC · 팀 |
 | 남은 파일 정리 | 찾기 `kedovi tidy [--new] [--repo <이름>] [--count] [--json]` (읽기만: 이번 작업 새 파일 · 안 쓰는 자료 · 링크 없는 문서 · 백업 이름). 지우기는 `tidy` 스킬 절차로 표를 보여 주고 승인 뒤에. "안 쓰는 파일 정리해줘" 같은 요청 | 읽기 |
 | 기존 AI 작업 폴더 가져오기 | 훑기 `kedovi import <폴더> [--json]` (읽기만: 분류 · 절대경로 · 비밀값 의심 줄). 옮기기는 `import` 스킬 절차로 계획을 보여 주고 승인 뒤에 | 읽기 |
-| 요금제 바꾸기 | `kedovi ai plan claude\|gpt <요금제>` (`--team` 은 팀 기본값). 요금제 이름은 틀리면 목록을 보여 준다 | 이 PC · 팀 |
+| 요금제 바꾸기 | `kedovi ai plan claude\|gpt <요금제>` (`--team` 은 팀 기본값). 요금제는 id(`max20x`)나 화면 이름(`ultra`)으로, 틀리면 목록을 보여 준다 | 이 PC · 팀 |
 | 프로필 바꾸기 | `kedovi models profile <rich\|standard\|lean\|team> [--team]` (이 PC 값은 팀과 같거나 낮은 것만. `team` = 이 PC 값 지우고 팀 따름. 인자 없이 실행하면 화면에서 고른다) | 이 PC · `--team` 은 팀 |
 | 팀원이 팀보다 높은 프로필을 쓰게 | `kedovi models allow-higher on\|off` | 팀 (팀장) |
 | 퇴역 모델을 대체 모델로 | `kedovi models --migrate` (sync 가 퇴역 · 퇴역 예정 경고를 냈을 때. 팀 값이 바뀌면 `workspace.json` commit · push) | 이 PC · 팀 |
 | 역할 모델 바꾸기 | `kedovi models set <역할> <claude\|codex> <모델\|-> [--team] [--effort <e>]` | 이 PC · 팀 |
-| 역할을 상대 회사 모델로 | `kedovi models set reviewer claude codex:gpt-6.1-sol` (Claude 세션의 리뷰를 GPT 에게 위임) | 이 PC · 팀 |
+| 역할을 상대 회사 모델로 | `kedovi models set reviewer claude codex:gpt-6.2-sol` (Claude 세션의 리뷰를 GPT 에게 위임) | 이 PC · 팀 |
 | 연결 방식 보기 | `kedovi ai show` (연결 · 쓰는 AI · 구성 · 게이트웨이 · 역할 모델 · 상한 경고) | 보기 |
 | 쓰는 AI 바꾸기 (구독) | `kedovi ai direct <claude\|gpt\|claude,gpt>` | 이 PC |
 | 게이트웨이 쓰기 · 모델 목록 다시 받기 | `kedovi ai gateway [--url <주소> --key-env <키가 든 환경변수 이름>]` · `kedovi ai refresh` | 이 PC |
@@ -89,6 +89,7 @@ description: 워크스페이스 설정을 바꾸거나 확인하는 요청을 ke
 | 텔레그램 개인 봇 | 연결은 **AI 가 하지 않는다**: 사용자에게 별도 터미널에서 `kedovi notify my setup` (토큰은 숨김 입력, 봇 바꾸기는 `--new`) 을 실행하라고 알린다. 사용자가 토큰을 대화에 붙여 넣으면 쓰지 말고 다시 발급하라고 알린다. AI 가 하는 것: 제거 `kedovi notify my remove` · 상태 `kedovi notify` · `kedovi notify my test` | 이 PC |
 | 알림 수준 · 자리 비움 | `kedovi notify my level all\|decisions\|progress\|off`(전체 · 결과와 결정 · 진행 현황 · 끄기) · `kedovi notify my away on\|off`(결정을 텔레그램 버튼 질문으로. 자리에 있으면 선택 대기 · 작업 끝(무슨 작업인지 몇 단어) 한 줄만) · 리모트 컨트롤(Claude 앱) 연결 중 텔레그램 `remote done\|quiet\|send`(기본 작업 끝만) · 결과 기준 `min <초>` · PC 앞이면 끝남 알림 생략 `desk <초>\|off`(기본 120초, "자리에 있을 땐 알림 꺼줘") · 진행 현황 간격 `channel progress <분\|off>` | 이 PC |
 | 음성 알림 | `kedovi notify my voice on\|off` · `scope both\|decisions\|done\|all`(결정+끝남 · 결정만(기본) · 끝남만 · 모두) · `name <목소리>`(macOS 한국어 Yuna · Reed · Eddy · Flo 등) · `test`. "음성 켜줘" · "목소리 남자로" · "결정만 음성으로" 같은 말에 쓴다 | 이 PC |
+| 스피커 음성 보고 ("스피커 켜" · "스피커 꺼" · "보고 소리로 읽어줘") | 채팅에 「스피커 켜」 · 「스피커 꺼」 (이 세션만, 훅이 처리) · `kedovi voice` (설정 보기) · `kedovi voice here on\|off` · `off --all` · `scope report\|done\|decisions\|all` · `name <목소리>` · `rate <n>\|off` · `prefix on\|off` · `test`. 켠 세션의 답변 중 줄머리 [보고] 줄을 이 PC 스피커로 읽음 (모델 호출 없음) | 이 PC |
 | 양방향 텔레그램 (프로젝트 전용 봇 · 기본 꺼짐) | `kedovi notify my channel on` · `off` · `status`. 봇 토큰은 사용자가 터미널에서 숨김 입력으로 넣는다 (처음 켤 때 · 봇 바꾸기 `channel on --new`). 이미 등록된 봇이면 AI 가 `channel on` 으로 다시 점검할 수 있다. 켜면 `kedovi start` 가 `--channels` 를 붙이고 이 워크스페이스 알림도 그 봇으로 (Bun · claude.ai 로그인 필요) | 이 PC · 이 프로젝트 |
 | 팀 방 알림 · 공지 | `kedovi notify team setup` (팀 봇 토큰은 사용자가 터미널에서 숨김 입력) · `kedovi notify team chat <그룹방 ID\|off>` · `kedovi notify team announce "<내용>"` | 이 PC · `chat` 은 팀 |
 | 지난 작업 기록 찾기 | `kedovi handoff find <티켓·기능 이름>` | 보기 |

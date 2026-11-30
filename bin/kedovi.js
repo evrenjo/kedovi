@@ -41,6 +41,7 @@
  *   kedovi notify setup         알림 설정 화면: 개인 봇 · 자동 알림 · 양방향 대화 · 질문 방식 · 진행 현황 · 팀 방 · 시험 발송을 한 곳에서
  *   kedovi notify [status]      텔레그램 알림 상태
  *   kedovi notify my level all|decisions|progress|off · away on|off · remote done|quiet|send · desk <초>|off · voice on|off|scope|name|test · setup [--new] · on [--min <초>] · off · reset · test   개인 알림 (이 PC). 봇 토큰은 숨김 입력
+ *   kedovi voice [here on|off · off --all · scope report|done|decisions|all · name <목소리> · rate <n>|off · prefix on|off · test]   스피커 음성 보고: 켠 세션의 [보고] 줄을 이 PC 스피커로 읽음 (채팅 「스피커 켜」 · 「스피커 꺼」)
  *   kedovi notify my channel on [--new]|off|status   양방향 텔레그램 (기본 꺼짐, 프로젝트마다 전용 봇 · Claude Code). 켜면 kedovi start 가 --channels 를 붙인다
  *   kedovi notify team setup [--new] · chat <그룹방 ID|off> · announce "<내용>" · test   팀 방 알림 (chat 은 팀 설정)
  *   kedovi handoff find <티켓·기능> [--all] [--id <id>] · check · index · archive [--weeks N] · organize   핸드오프 기록 찾기·검사·보관
@@ -2560,8 +2561,9 @@ async function cmdAi(argv = []) {
   // 요금제 — 연결 방식(access)과 따로 agents.plans 에 둔다 (회사마다 이 PC 값이 팀 기본값보다 우선)
   if (sub === 'plan') {
     const v = ({ claude: 'claude', anthropic: 'claude', gpt: 'codex', openai: 'codex', codex: 'codex', chatgpt: 'codex' })[String(arg || '').toLowerCase()];
-    const id = args[2];
     const list = ((kit.loadCatalogFor(root, kit.loadWorkspace(root)).cat.plans || {})[v]) || [];
+    // id(max20x) 또는 화면 이름(Ultra · Max, 대소문자 무관)
+    const id = (list.find((x) => x.id === args[2] || String(x.label || '').toLowerCase() === String(args[2] || '').toLowerCase()) || {}).id || args[2];
     if (!v || !list.some((x) => x.id === id)) fail(`사용법: kedovi ai plan claude|gpt <요금제> [--team]. ${v ? `${v === 'codex' ? 'ChatGPT' : 'Claude'} 요금제: ${list.map((x) => `${x.id}(${x.label} · ${ROOM_TEXT[x.room]})`).join(', ')}` : ''}`);
     if (team) { const f = path.join(root, 'workspace.json'); const w = JSON.parse(read(f)); w.agents = { ...(w.agents || {}), plans: { ...((w.agents || {}).plans || {}), [v]: id } }; fs.writeFileSync(f, `${JSON.stringify(w, null, 2)}\n`); }
     else { const a = readLocal(root).agents || {}; writeLocal(root, { agents: { ...a, plans: { ...(a.plans || {}), [v]: id } } }); }
@@ -3516,6 +3518,19 @@ async function cmdStart(argv) {
   const a = AGENTS[agent];
   if (!a) fail(`알 수 없는 에이전트: ${agent}`);
   if (!hasCommand(a.command)) fail(`${a.command} 가 설치돼 있지 않습니다. ${a.install}`);
+  // 고른 모델이 요구하는 CLI 최소 버전 (낮으면 그 모델 호출이 「not supported」 로 실패한다). 시작은 막지 않는다
+  try {
+    const wkit = require(path.join(root, 'bin', 'kit.js'));
+    if (wkit.cliNeeds) {
+      const needs = wkit.cliNeeds(JSON.parse(read(path.join(root, 'packs', 'core', 'models.json'))), wkit.resolveModels(root, wkit.loadWorkspace(root)).effective);
+      for (const [tool, n] of Object.entries(needs)) {
+        const exe = findCli(tool);
+        if (!exe) continue;
+        const r = spawnSync(exe, ['--version'], { encoding: 'utf8', timeout: 8000, shell: process.platform === 'win32' });
+        if (r.status === 0 && wkit.cliBelow(r.stdout, n.min)) console.warn(`⚠ ${tool === 'codex' ? 'Codex' : 'Claude Code'} CLI ${String(r.stdout).trim().split('\n')[0]} 가 낮습니다. ${n.models.join(', ')} 에 ${n.min} 이상 필요: ${tool === 'codex' ? 'npm i -g @openai/codex@latest' : 'claude update'}`);
+      }
+    }
+  } catch { /* 확인 못 함: 시작을 막지 않는다 */ }
 
   // 빠진 repo 가 있으면 알리기만 한다 (clone 은 오래 걸릴 수 있어 start 가 하지 않는다)
   try {
@@ -4022,7 +4037,7 @@ const HELP_GROUPS = [
   ['팀 규칙 점검', '리뷰 확인 · 훅이 알리거나 막는 수준', ['review', 'team-mode enforce']],
   ['진행 · 기록', '로드맵 · 핸드오프 · 시간 예산 · 결함 측정 · 현황판 · 보고 페이지 · 글 틀 · 형식 검사 · 검증 2단 · 무거운 시험 순번 · 주간 사용량 속도 · 참고 자료 · 실행 흐름 디버깅 · 위임 · 에이전트 진행 · 화면 안내 · 작업 리더 worktree · 토론 · 옛 작업 가져오기 · 요청 장부', ['plan', 'handoff', 'budget', 'defects', 'board', 'report', 'draft', 'verify', 'heavy', 'usage', 'library', 'trace', 'delegate', 'agents', 'tips', 'worktree', 'debate', 'import', 'tidy', 'requests']],
   ['문서', '문서 사이트 · ID 찾기 · 화면설계서 · 데이터 설계 검사', ['docs', 'screens', 'datamodel']],
-  ['알림 · 연동', '텔레그램 · 비밀값 · GitLab · 운영 배포 · 운영 검증', ['notify', 'secret', 'gitlab', 'release', 'ops']],
+  ['알림 · 연동', '텔레그램 · 비밀값 · GitLab · 운영 배포 · 운영 검증', ['notify', 'voice', 'secret', 'gitlab', 'release', 'ops']],
 ];
 const HELP_COMMON = [['init', '새 워크스페이스 만들기'], ['install', '받은 워크스페이스 준비 (repos clone · 훅)'], ['start', '작업 시작'], ['upgrade', '킷 새 버전 반영'], ['doctor', '환경 점검']];
 
@@ -4264,6 +4279,7 @@ async function main() {
     case 'verify': return runWsTool('verify.js', rest.map((a, i) => (rest[i - 1] === '--dir' ? path.resolve(a) : a)));
     case 'usage': return runWsTool('usage.js', rest);
     case 'library': return runWsTool('library.js', rest);
+    case 'voice': return runWsTool('voice.js', rest);
     case 'requests': return runWsTool('requests.js', rest);
     case 'heavy': { const d = rest.indexOf('--'); const head = d >= 0 ? rest.slice(0, d) : rest; return runWsTool('heavy.js', head.includes('--dir') || head[0] !== 'run' ? rest.map((a, i) => (rest[i - 1] === '--dir' && (d < 0 || i < d) ? path.resolve(a) : a)) : [...head, '--dir', process.cwd(), ...(d >= 0 ? rest.slice(d) : [])]); }
     case 'draft': return runWsTool('draft.js', rest.map((a, i) => (rest[i - 1] === '--file' ? path.resolve(a) : a)));

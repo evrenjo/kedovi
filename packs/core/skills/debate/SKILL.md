@@ -37,7 +37,7 @@ node packs/core/bin/debate.js models --task code     # code | design | docs
 ## 3. 실행
 
 ```bash
-node packs/core/bin/debate.js start --panel codex:gpt-6.1-sol:high,claude:opus:high:보안 --role reviewer --topic "주문 탭" <<'EOF'
+node packs/core/bin/debate.js start --panel codex:gpt-6.2-sol:high,claude:opus:high:보안 --role reviewer --topic "주문 탭" <<'EOF'
 <작업 지시서: 무엇을 · 어디를(repo · 파일 · 문서 ID) · 무엇이 쟁점인지 · 검사: <명령> 통과>
 EOF
 node packs/core/bin/debate.js wait <토론 id> --round   # 회차가 끝날 때마다 돌아온다. 끝날 때까지 되풀이

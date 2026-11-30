@@ -241,6 +241,21 @@ try {
 const clis = [['claude', 'Claude Code'], ['codex', 'Codex']].map(([cmd, label]) => ({ cmd, label, at: which(cmd) }));
 for (const c of clis) add(c.at ? OK : WARN, `CLI: ${c.label}`, c.at ? (version(c.at) || c.at) : '설치 안 됨 (선택)', `${c.label} 를 쓸 거면 설치`);
 if (!clis.some((c) => c.at)) add(FAIL, '에이전트 CLI', 'claude·codex 둘 다 없음', 'Claude Code 또는 Codex 중 하나 이상 설치');
+// 8-0. 고른 모델이 요구하는 CLI 최소 버전 (models.json minCli). 낮으면 그 모델 호출이 「not supported」 로 실패한다
+try {
+  const kitLib = require(path.join(ROOT, 'bin', 'kit.js'));
+  if (kitLib.cliNeeds) {
+    const cat = JSON.parse(fs.readFileSync(path.join(ROOT, 'packs', 'core', 'models.json'), 'utf8'));
+    const needs = kitLib.cliNeeds(cat, kitLib.resolveModels(ROOT, ws).effective);
+    for (const c of clis) {
+      const n = needs[c.cmd];
+      if (!n || !c.at) continue;
+      const v = version(c.at);
+      const low = kitLib.cliBelow(v, n.min);
+      add(low ? FAIL : OK, `CLI 버전: ${c.label}`, low ? `${v} · ${n.models.join(', ')} 에 ${n.min} 이상 필요` : `${n.min} 이상 (${n.models.join(', ')})`, c.cmd === 'codex' ? 'npm i -g @openai/codex@latest' : 'claude update (또는 npm i -g @anthropic-ai/claude-code@latest)');
+    }
+  }
+} catch { /* 옛 킷 */ }
 
 // 8-1. Claude Code 플러그인 — MCP 서버를 띄우는 실행 파일(bun · uvx 등)이 없으면 플러그인이 조용히 연결에 실패한다
 const RUNTIME_HINT = {
