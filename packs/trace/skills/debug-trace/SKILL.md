@@ -57,7 +57,8 @@ description: API · 함수 · 배치 · 화면 동작 한 번의 실행 흐름�
 
 - 반복문은 줄마다 30회까지 값을 남기고 나머지는 횟수만 센다 (`--max-hits`). 화면은 사용자 동작마다 3000단계까지.
 - SQL 을 빼려면 `--sql off`. Java 기록 범위가 소스의 공통 패키지와 다르면 `--include com.a,com.b`.
-- 지난 기록: `kedovi trace list` · `kedovi trace open [파일]`.
+- 지난 기록: `kedovi trace list` · `kedovi trace open [파일]`. 모아 보기는 이 PC 문서 사이트 「테스트 › 디버깅 기록」 (바뀐 줄 표시 · 새 기록 · 지난 기록으로 넘기기).
+- 자동 기록: 리뷰 · 테스트가 끝나면 바뀐 코드의 테스트를 뒤에서 기록한다 (`kedovi trace auto` 상태 · `auto off` 끄기 · `auto run --dry-run` 고를 테스트 보기). 사용자가 "방금 바꾼 거 실행 흐름 보여줘" 하면 먼저 `kedovi trace list --n 3` 에 그 기록이 있는지 본다.
 
 ## 하지 않는다
 

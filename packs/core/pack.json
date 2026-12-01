@@ -61,6 +61,22 @@
       "default": "AC",
       "desc": "수용 기준 ID 머리말 (쉼표로, 비우면 끔). docs.traceIds 를 비워 두면 대조에 더하고, 이 ID 는 코드가 아니라 테스트에 @spec 표시가 있는지 본다"
     },
+    "cases.ids": {
+      "default": "TC",
+      "desc": "시험 케이스 ID 머리말 (쉼표로). 케이스 문서(docs-site/테스트/) 표의 ID 칸. kedovi cases 가 대상 → 케이스 → 자동 시험을 대조한다. ID 는 한 번 정하면 바꾸지 않는다"
+    },
+    "cases.targets": {
+      "default": "기능=FN,API=API,화면=SCR",
+      "desc": "시험 대상 종류와 ID 머리말 (종류=머리말, 쉼표로). 관점표의 칸 이름과 같아야 한다. 이 머리말의 정의된 ID 마다 케이스가 있는지 본다"
+    },
+    "cases.link": {
+      "default": "spec,map,auto",
+      "desc": "케이스와 자동 시험을 잇는 근거 (쉼표로): spec = 시험 코드에 케이스 ID, map = 대응표(docs-site/테스트/대응표.md), auto = 근거의 API 경로 · 작업 번호(#123) · 화면 품질 점검. 코드에 ID 를 못 다는 프로젝트는 map,auto"
+    },
+    "cases.onCommit": {
+      "default": "warn",
+      "desc": "커밋 전에 바뀐 대상(기능 · API · 화면 ID) 중 시험 케이스가 없는 것을 에이전트에게 알린다 (warn = 알리고 진행, off = 끔. 케이스 문서가 하나라도 있을 때만, Claude Code)"
+    },
     "docs.traceOnCommit": {
       "default": "warn",
       "desc": "코드 repo 에서 커밋하기 전에 새 진입 파일 중 기획 ID(@spec 주석)가 없는 것을 에이전트에게 알린다 (warn = 알리고 진행, off = 끔. 기획 repo 가 있을 때만, Claude Code)"

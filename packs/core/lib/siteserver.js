@@ -1,4 +1,4 @@
-// kedovi docs serve 의 쓰기 길 (이 PC 의 사이트 서버만): GET /_api/whoami · POST /_api/comment · /_api/board · /_api/issue.
+// kedovi docs serve 의 쓰기 길 (이 PC 의 사이트 서버만): GET /_api/whoami · POST /_api/comment · /_api/board · /_api/issue · 실행 흐름 기록 GET /_api/traces · POST /_api/traces/pin · GET /_trace/….
 // 원격이 있고 이 PC 인증이 되면 원격(GitLab · GitHub)에 만들고, 아니면 워크스페이스 파일에 쓰고 그 파일만 git 커밋한다. 쓴 뒤 사이트를 다시 만든다.
 // 지킴: 127.0.0.1 에서만 듣고(서버), Host 가 이 PC 주소여야 하고(서버), Origin 이 있으면 같은 주소여야 하며, POST 는 JSON 만 (다른 사이트의 폼 · 단순 요청 차단).
 // Node 기본 모듈만.
@@ -99,6 +99,7 @@ function api(ctx) {
   return (req, res) => {
     let url;
     try { url = new URL(req.url, 'http://x'); } catch { return false; }
+    if (url.pathname.startsWith('/_trace/')) return traceFile(ctx, req, res, url);
     if (!url.pathname.startsWith('/_api/')) return false;
     const origin = req.headers.origin;
     if ((origin && !sameOrigin(origin, ctx.port())) || req.headers['sec-fetch-site'] === 'cross-site') { send(res, 403, { ok: false, error: '이 PC 의 사이트 주소에서 온 요청만 받습니다' }); return true; }
@@ -106,9 +107,10 @@ function api(ctx) {
     if (name === 'whoami') {
       if (req.method !== 'GET') { send(res, 405, { ok: false, error: 'GET 만' }); return true; }
       const w = SR.writer(ctx.root);
-      send(res, 200, { ok: true, me: whoami(ctx.root), remote: w.remote ? { kind: w.remote.kind, web: w.remote.web } : null, canWrite: true, where: w.remote && w.token ? 'remote' : 'local' });
+      send(res, 200, { ok: true, me: whoami(ctx.root), remote: w.remote ? { kind: w.remote.kind, web: w.remote.web } : null, canWrite: true, where: w.remote && w.token ? 'remote' : 'local', local: { traces: !!traceStore() } });
       return true;
     }
+    if (name === 'traces' || name === 'traces/pin') return traceApi(ctx, req, res, name);
     if (!['comment', 'board', 'issue'].includes(name)) { send(res, 404, { ok: false, error: `없는 길: ${name}` }); return true; }
     if (req.method !== 'POST') { send(res, 405, { ok: false, error: 'POST 만' }); return true; }
     if (!/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) { send(res, 415, { ok: false, error: 'JSON 으로 보낸다 (content-type: application/json)' }); return true; }
@@ -122,6 +124,55 @@ function api(ctx) {
     })().catch((e) => send(res, e.status || 500, { ok: false, error: e.message }));
     return true;
   };
+}
+
+// ───────── 실행 흐름 기록 (trace 팩이 있을 때만): 목록 · 핀 · 뷰어와 기록 파일 ─────────
+// 기록에는 실제 값(조회 결과 · 요청 본문)이 들어 있어 이 PC 서버에서만 준다. 사이트 빌드(Pages)에는 넣지 않는다
+
+const TRACE_STORE = path.join(__dirname, '..', '..', 'trace', 'bin', 'store.js');
+const TRACE_VIEWER = path.join(__dirname, '..', '..', 'trace', 'assets', 'viewer', 'index.html');
+function traceStore() { try { return fs.existsSync(TRACE_STORE) ? require(TRACE_STORE) : null; } catch { return null; } }
+
+function traceApi(ctx, req, res, name) {
+  const T = traceStore();
+  if (!T) { send(res, 404, { ok: false, error: 'trace 팩이 없습니다 (kedovi upgrade --add trace)' }); return true; }
+  if (name === 'traces') {
+    if (req.method !== 'GET') { send(res, 405, { ok: false, error: 'GET 만' }); return true; }
+    const s = T.settings(ctx.root);
+    let running = null;
+    try { const l = JSON.parse(fs.readFileSync(path.join(T.baseOf(ctx.root), 'auto.lock'), 'utf8')); try { process.kill(l.pid, 0); running = l; } catch { running = null; } } catch { /* 없음 */ }
+    send(res, 200, { ok: true, items: T.index(ctx.root), settings: s, running });
+    return true;
+  }
+  if (req.method !== 'POST') { send(res, 405, { ok: false, error: 'POST 만' }); return true; }
+  if (!/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) { send(res, 415, { ok: false, error: 'JSON 으로 보낸다 (content-type: application/json)' }); return true; }
+  readBody(req).then((raw) => {
+    const b = JSON.parse(raw || '{}');
+    if (!T.fileOf(ctx.root, b.rel)) { send(res, 404, { ok: false, error: '없는 기록입니다' }); return; }
+    T.pin(ctx.root, b.rel, b.pin === true);
+    send(res, 200, { ok: true });
+  }).catch((e) => send(res, e.status || 400, { ok: false, error: e.message }));
+  return true;
+}
+
+/** GET /_trace/<날짜>/<이름>.html = 뷰어 · .json = 기록 묶음 (보관소 안만) */
+function traceFile(ctx, req, res, url) {
+  const T = traceStore();
+  const bad = (st, m) => { res.writeHead(st, { 'content-type': 'text/plain; charset=utf-8' }); res.end(m); return true; };
+  if (!T) return bad(404, 'trace 팩이 없습니다');
+  if (req.method !== 'GET' && req.method !== 'HEAD') return bad(405, 'GET 만');
+  if (req.headers['sec-fetch-site'] === 'cross-site') return bad(403, '이 PC 의 사이트 주소에서 온 요청만 받습니다');
+  let rel;
+  try { rel = decodeURIComponent(url.pathname.slice('/_trace/'.length)); } catch { return bad(400, '주소를 읽지 못했습니다'); }
+  const json = rel.replace(/\.html$/, '.json');
+  if (!T.fileOf(ctx.root, json)) return bad(404, `없는 기록: ${rel}`);
+  const f = rel.endsWith('.html') ? TRACE_VIEWER : T.fileOf(ctx.root, json);
+  fs.readFile(f, (e, data) => {
+    if (e) { bad(404, '읽지 못했습니다'); return; }
+    res.writeHead(200, { 'content-type': f.endsWith('.html') ? 'text/html; charset=utf-8' : 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-frame-options': 'SAMEORIGIN' });
+    res.end(req.method === 'HEAD' ? undefined : data);
+  });
+  return true;
 }
 
 async function write(ctx, kind, b) {

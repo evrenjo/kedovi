@@ -49,6 +49,7 @@
  *   kedovi defects check [--id <id>] · report [--month YYYY-MM] [--json]   운영 결함 기록(작업별 기록 머리 「종류: 운영 결함」): 발견 · 분류 · 해소 칸 검사 · 월간 집계(분류별 잠복 · 해소 시간)
  *   kedovi plan [--short | --json | --stage <번호>] · init · check · external <위치>|off   로드맵(handoffs/PLAN.md): 단계 흐름 · 지금 단계 표 · 이번에 생긴 것 · 다음
  *   kedovi team watch [--rw] [--print]   팀원 tmux 창 보기 (Claude Code agent teams): 지금 팀의 소켓(claude-swarm-<번호>, 세션마다 바뀜)을 찾아 읽기 전용으로 붙는다
+ *   kedovi cases [check|md|list|new] [--all] [--strict]   시험 케이스 대조: 대상(기능 · API · 화면) → 케이스 → 자동 시험을 두 방향으로 보고 판정(통과 · 실패 · 미실행 · 해당 없음)을 센다. 케이스 없는 대상 · 필수 관점 구멍 · 시험과 잇지 못한 케이스. md = 추적표
  *   kedovi trace run --test <테스트> · run --request "<METHOD> <localhost 주소>" [--data …] · run --web "<조작 단계>" | --web --manual · list · open [파일]   실행 흐름 디버깅 (trace 팩, Java · Python · 웹 화면 · Node): 테스트 한 건 · 로컬 서버 요청 한 번 · 화면 조작을 줄마다 값 · SQL · 요청과 함께 기록해 이 PC 웹 페이지(왼쪽 함수 단계 · 오른쪽 코드와 줄별 값 · 아래 데이터 상세)로
  *   kedovi report new "<제목>" · link <파일> · list · open [파일] · serve · stop   보고 페이지: 채팅은 결론 · 핵심만, 자세한 보고는 이 PC 의 웹 페이지(현황판 틀, http://127.0.0.1)로. new 가 파일과 링크를 준다
  *   kedovi suggest [list] · set <id> yes|no [--all] · reset [<id>] · off|on [--all]   기능 추천: 대화 주제 · 상태에 맞는 킷 기능을 에이전트가 가끔 답 끝에 한 줄로 묻는다. 정한 것(씀 · 안 씀)은 다시 묻지 않는다 (--all = 이 PC 의 모든 프로젝트)
@@ -4035,7 +4036,7 @@ const HELP_GROUPS = [
   ['프로젝트 설정', '유형 · 분야 · 진행 방식 · repo · 스택 · 규칙 · 구조 검사 · 쓰기 보고서 · 외부 API 장부 · 극값 · 생성물', ['type', 'domain', 'approach', 'repo', 'detect', 'rules', 'archrules', 'views', 'writes', 'apiledger', 'extremes', 'sync', 'check', 'doctor', 'packs', 'reset']],
   ['팀', '팀 현황 · 명단 · 팀 구성', ['team', 'team-mode']],
   ['팀 규칙 점검', '리뷰 확인 · 훅이 알리거나 막는 수준', ['review', 'team-mode enforce']],
-  ['진행 · 기록', '로드맵 · 핸드오프 · 시간 예산 · 결함 측정 · 현황판 · 보고 페이지 · 글 틀 · 형식 검사 · 검증 2단 · 무거운 시험 순번 · 주간 사용량 속도 · 참고 자료 · 실행 흐름 디버깅 · 위임 · 에이전트 진행 · 화면 안내 · 작업 리더 worktree · 토론 · 옛 작업 가져오기 · 요청 장부', ['plan', 'handoff', 'budget', 'defects', 'board', 'report', 'draft', 'verify', 'heavy', 'usage', 'library', 'trace', 'delegate', 'agents', 'tips', 'worktree', 'debate', 'import', 'tidy', 'requests']],
+  ['진행 · 기록', '로드맵 · 핸드오프 · 시간 예산 · 결함 측정 · 현황판 · 보고 페이지 · 글 틀 · 형식 검사 · 검증 2단 · 시험 케이스 · 무거운 시험 순번 · 주간 사용량 속도 · 참고 자료 · 실행 흐름 디버깅 · 위임 · 에이전트 진행 · 화면 안내 · 작업 리더 worktree · 토론 · 옛 작업 가져오기 · 요청 장부', ['plan', 'handoff', 'budget', 'defects', 'board', 'report', 'draft', 'verify', 'cases', 'heavy', 'usage', 'library', 'trace', 'delegate', 'agents', 'tips', 'worktree', 'debate', 'import', 'tidy', 'requests']],
   ['문서', '문서 사이트 · ID 찾기 · 화면설계서 · 데이터 설계 검사', ['docs', 'screens', 'datamodel']],
   ['알림 · 연동', '텔레그램 · 비밀값 · GitLab · 운영 배포 · 운영 검증', ['notify', 'voice', 'secret', 'gitlab', 'release', 'ops']],
 ];
@@ -4284,6 +4285,7 @@ async function main() {
     case 'heavy': { const d = rest.indexOf('--'); const head = d >= 0 ? rest.slice(0, d) : rest; return runWsTool('heavy.js', head.includes('--dir') || head[0] !== 'run' ? rest.map((a, i) => (rest[i - 1] === '--dir' && (d < 0 || i < d) ? path.resolve(a) : a)) : [...head, '--dir', process.cwd(), ...(d >= 0 ? rest.slice(d) : [])]); }
     case 'draft': return runWsTool('draft.js', rest.map((a, i) => (rest[i - 1] === '--file' ? path.resolve(a) : a)));
     case 'trace': return runWsTool('trace.js', rest, 'trace');
+    case 'cases': return runWsTool('cases.js', rest);
     case 'tidy': return runWsTool('tidy.js', rest);
     case 'screens': return rest[0] === 'slop' ? runWsTool('ui-slop.js', [...rest.slice(1).map((x) => (x.startsWith('-') ? x : path.resolve(x))), ...(rest.slice(1).some((x) => !x.startsWith('-')) ? [] : [process.cwd()])], 'screens') : rest[0] === 'compare' ? runWsTool('compare-screens.js', rest.slice(1), 'screens') : rest[0] === 'import' ? runWsTool('screens-import.js', rest.slice(1).map((x, i, xs) => ((i === 0 || xs[i - 1] === '--to') && !x.startsWith('-') ? path.resolve(x) : x)), 'screens') : ['quality', 'audit', 'quality-level', 'usability'].includes(rest[0]) ? runWsTool('screens-quality.js', rest.map((x, i) => (['--storage', '--mock'].includes(rest[i - 1]) && fs.existsSync(path.resolve(x)) ? path.resolve(x) : x)), 'screens') : ['inventory', 'checklist', 'review', 'locate'].includes(rest[0]) ? runWsTool('screens-inventory.js', rest, 'screens') : runWsTool('check-screens.js', rest.filter((x) => x !== 'check'), 'screens');
     case 'datamodel': return runWsTool('check-datamodel.js', rest.filter((x) => x !== 'check'), 'datamodel');

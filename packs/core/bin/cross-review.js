@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 다른 벤더 에이전트(Codex ↔ Claude Code)에게 읽기 전용 교차 리뷰를 받는다. 실행: node packs/core/bin/cross-review.js [--to codex|claude|auto] [--model <m>] [--effort <e>] [--base <ref>] [--files a,b] [--question "..."] [--dry-run]
+// 다른 벤더 에이전트(Codex ↔ Claude Code, Antigravity agy)에게 읽기 전용 교차 리뷰를 받는다. 실행: node packs/core/bin/cross-review.js [--to codex|claude|agy|auto] [--rebut <1차 지적 파일>] [--model <m>] [--effort <e>] [--base <ref>] [--files a,b] [--question "..."] [--dry-run]
 /*
  * 프롬프트 = packs/core/agents/reviewer.md 본문 + 변경(diff) + 질문.
  *   변경: 워크스페이스 repos/* 중 변경이 있는 repo 들, 없으면 현재 git repo. --base 가 있으면 <base> 대비, 없으면 HEAD 대비 + 추적 안 된 파일.
@@ -24,7 +24,7 @@ const MAX_UNTRACKED_BYTES = 64 * 1024;
 const CLAUDE_TOOLS = 'Read,Grep,Glob';
 
 function parseArgs(argv) {
-  const o = { to: 'auto', model: null, effort: null, base: null, files: [], question: '', dryRun: false };
+  const o = { to: 'auto', model: null, effort: null, base: null, files: [], question: '', dryRun: false, rebut: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const [k, inline] = a.includes('=') ? [a.slice(0, a.indexOf('=')), a.slice(a.indexOf('=') + 1)] : [a, null];
@@ -36,10 +36,11 @@ function parseArgs(argv) {
     else if (k === '--files') o.files = val().split(',').map((s) => s.trim()).filter(Boolean);
     else if (k === '--question' || k === '-q') o.question = val();
     else if (k === '--dry-run') o.dryRun = true;
+    else if (k === '--rebut') o.rebut = val();
     else if (k === '-h' || k === '--help') o.help = true;
     else throw new Error(`알 수 없는 인자: ${a}`);
   }
-  if (!['codex', 'claude', 'auto'].includes(o.to)) throw new Error('--to 는 codex | claude | auto');
+  if (!['codex', 'claude', 'agy', 'auto'].includes(o.to)) throw new Error('--to 는 codex | claude | agy | auto');
   return o;
 }
 
@@ -103,13 +104,28 @@ function collectDiffs(ws, base) {
   return self ? [self] : [];
 }
 
-function buildPrompt({ question, base, files }, ws) {
+/** 반박할 지적 (1차 리뷰 결과): 누가 썼는지 지운다 (이름이 보이면 아첨 · 굴복이 는다, arXiv 2510.07517) */
+function anonymize(text) {
+  return String(text || '').replace(/\b(Claude(?: Code)?|Codex|GPT[-\w.]*|Gemini[-\w.]*|Antigravity|Opus|Sonnet|Haiku|Fable|o\d[-\w]*)\b/gi, '리뷰어').replace(/(앤트로픽|오픈AI|OpenAI|Anthropic|Google|구글)/g, '리뷰어');
+}
+
+function buildPrompt({ question, base, files, rebut }, ws) {
   const parts = [
     '너는 다른 AI 코딩 에이전트가 만든 변경을 검토하는 **교차 리뷰어**다. 읽기 전용이다. 파일을 고치거나 명령으로 상태를 바꾸지 않는다.',
     '답은 한국어로, 아래 리뷰 지침의 보고 형식을 따른다. 발견마다 확인됨/추정/미확인과 `파일:라인` 을 단다.',
     '', '# 리뷰 지침', '', reviewerInstructions(), '',
   ];
   if (question) parts.push('# 질문', '', question, '');
+  if (rebut) { // 교차 검증 (가): 1차 지적마다 반박해 본다. 새 리뷰는 따로 부른다 (1차를 보지 않은 독립 리뷰)
+    let body;
+    try { body = fs.readFileSync(path.resolve(rebut), 'utf8'); } catch (e) { throw new Error(`--rebut 파일을 읽지 못했습니다: ${e.message}`); }
+    parts.push('# 할 일: 다른 리뷰어의 지적 반박', '',
+      '아래는 다른 리뷰어가 같은 변경에서 낸 지적이다 (누가 썼는지는 지웠다). 지적마다 코드 · 문서를 직접 열어 확인하고 판정한다.',
+      '- 판정은 동의 · 반대 · 보류 중 하나. **근거는 코드에서**(`파일:라인`, 실행한 명령과 결과). 맞다고 할 때도 근거를 단다. 버티기 위한 반대 · 맞춰 주기 위한 동의는 하지 않는다.',
+      '- 재현할 수 있으면 실패하는 시험 · 재현 명령을 적는다 (돌리지 못했으면 「미실행」).',
+      '- 이 절에서는 새 지적을 내지 않는다. 답은 `## 판정` 절에 지적마다 한 줄: `- F<번호>: 동의|반대|보류 / 근거 / 재현`.',
+      '', '## 다른 리뷰어의 지적', '', anonymize(body).trim(), '');
+  }
   let scope;
   if (files.length) {
     scope = `파일 ${files.length}개`;
@@ -138,6 +154,10 @@ function buildPrompt({ question, base, files }, ws) {
 }
 
 function buildCommand(vendor, model, outFile, effort) {
+  if (vendor === 'agy') { // Antigravity CLI: 프롬프트 파일을 읽게 한다 (이 킷에서 실행 확인 전). 읽기 전용은 main 이 git status 로 확인한다
+    const pf = outFile.replace(/\.md$/, '.prompt.md');
+    return { cmd: 'agy', promptFile: pf, args: ['-p', `읽기 전용 교차 리뷰다. 파일을 고치거나 상태를 바꾸는 명령은 실행하지 않는다. 지시와 변경은 이 파일에 있다. 먼저 읽고 그대로 따른다: ${pf}`, '--output-format', 'text', '--sandbox', '--print-timeout', `${TIMEOUT_MS / 1000}s`, '--add-dir', path.dirname(pf), ...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : [])] };
+  }
   if (vendor === 'codex') {
     return { cmd: 'codex', args: ['exec', '--sandbox', 'read-only', ...(model ? ['-m', model] : []), ...(effort ? ['-c', `model_reasoning_effort="${effort}"`] : []), '-o', outFile, '-'] };
   }
@@ -183,6 +203,7 @@ async function main() {
   const ws = loadWorkspace();
   const { vendor, why } = pickVendor(o.to);
   if (!vendor) { console.error(`교차 리뷰를 맡길 CLI 가 없습니다 (${why}). codex 또는 claude 를 설치하세요.`); process.exit(1); }
+  if (o.rebut && !fs.existsSync(path.resolve(o.rebut))) { console.error(`--rebut 파일이 없습니다: ${o.rebut}`); process.exit(2); }
   const conf = crossReviewModel(ws, vendor);
   if (conf.blocked && o.to === 'auto') { console.error(`이 PC 설정(kedovi ai)은 ${vendor === 'codex' ? 'GPT' : 'Claude'} 모델을 쓰지 않습니다. 교차 리뷰 대신 같은 회사 모델의 reviewer 로 검토하세요 (쓰려면 kedovi ai 로 바꾸거나 --to ${vendor})`); process.exit(3); }
   const model = o.model || conf.model || null;
@@ -191,7 +212,7 @@ async function main() {
   let built;
   try { built = buildPrompt(o, ws); } catch (e) { console.error(e.message); process.exit(1); }
   const outFile = path.join(os.tmpdir(), `cross-review-${process.pid}.md`);
-  const { cmd, args } = buildCommand(vendor, model, outFile, effort);
+  const { cmd, args, promptFile } = buildCommand(vendor, model, outFile, effort);
   const cwd = ws ? ws.root : process.cwd();
   const shown = `${cmd} ${args.map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(' ')}`;
 
@@ -204,8 +225,13 @@ async function main() {
   // 리뷰 확인을 켠 워크스페이스: 시작 때 상태를 잡아 두고 끝나면 리뷰 기록으로 남긴다 (lib/review.js)
   let reviewed = null;
   try { if (ws) { const R = require('../lib/review'); const st = R.settings(ws.root); if (st.level !== 'off') reviewed = { R, st, trees: R.snapshot(ws.root, ws, st) }; } } catch { /* 기록은 부가 기능 */ }
+  const dirty = () => (ws ? (ws.repos || []).map((x) => x.dir).concat(ws.root) : [cwd]).map((d) => `${d}\n${git(d, ['status', '--porcelain']) || ''}`).join('\n');
+  const before = vendor === 'agy' ? dirty() : '';
+  if (promptFile) fs.writeFileSync(promptFile, built.prompt);
   const r = await run(cmd, args, built.prompt, cwd);
+  if (promptFile) fs.rmSync(promptFile, { force: true });
   let text = r.out;
+  if (vendor === 'agy' && dirty() !== before) { console.error('\n✖ agy 가 읽기 전용인데 파일 상태가 바뀌어 보고를 버렸습니다. git status 로 바뀐 것을 확인하세요'); process.exit(1); }
   if (vendor === 'codex' && fs.existsSync(outFile)) { text = fs.readFileSync(outFile, 'utf8'); fs.rmSync(outFile, { force: true }); }
   if (r.code !== 0) {
     console.error(`\n✖ ${cmd} 실패 (exit ${r.code})\n${r.err.trim().split('\n').slice(-15).join('\n')}`);
@@ -217,4 +243,4 @@ async function main() {
 }
 
 if (require.main === module) main();
-module.exports = { parseArgs, caller, pickVendor, buildCommand, collectDiffs, buildPrompt };
+module.exports = { parseArgs, caller, pickVendor, buildCommand, collectDiffs, buildPrompt, anonymize };

@@ -1,0 +1,10 @@
+{
+  "PostToolUse": [
+    {
+      "matcher": "Bash",
+      "script": "hooks/trace-auto.js",
+      "timeout": 5,
+      "agents": "all"
+    }
+  ]
+}

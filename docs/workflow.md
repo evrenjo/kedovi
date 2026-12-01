@@ -360,6 +360,7 @@ flowchart TD
     Q -->|"응답 언어 · 대화 스타일 · 글 형식"| PRF["kedovi prefs language ko · en · style learn · normal · expert [--team]<br/>writing bullet · prose · writing-except 대상,… · none (개조식에서 뺄 글)<br/>값 team = 이 PC 값 지우기 · mermaid [install] · setup (화면: 응답 언어 · 대화 스타일 · 글 형식)<br/>→ .agents/local.json (팀은 workspace.json) → sync"]
     Q -->|"문서 사이트 · 옛 기획 repo 옮기기"| DOC["kedovi docs build · check · serve [--stop]<br/>docs-site/ (사람 문서 원본, 연결한 기획 repo 포함) → .agents/site/ (커밋 안 함)<br/>kedovi docs adopt &lt;기획 repo&gt; --dry-run → 표 확인 → adopt → kedovi repo remove &lt;기획 repo&gt;<br/>kedovi docs pages on (CI 가 빌드해 Pages 로) · kedovi docs ai-docs (AI 자료 규칙)<br/>serve 가 떠 있으면 사이트에서 의견 · 게시판 · 이슈 쓰기, docs-site/ · issues/ 가 바뀌면 다시 만듦"]
     Q -->|"사람이 읽는 글 틀 · 검사"| DRF["kedovi draft template 형식 · check --file 파일 --type 형식<br/>작업 항목 · 결함 · MR · 완료 댓글 · 주간보고 · 보고 · 기획 문서<br/>빈칸 · 빠진 절 · 긴 글머리 · 이 PC 링크 → gitlab 도구 · gh · glab · 기획 repo 커밋이 막음"]
+    Q -->|"시험 케이스"| CSE["kedovi cases (케이스 없는 대상 · 필수 관점 구멍 · 시험과 잇지 못한 케이스 · 판정)<br/>kedovi cases md (추적표) · cases new (바뀐 대상)<br/>← docs-site/테스트/ 관점표 · 케이스 · 대응표 + JUnit 보고서"]
     Q -->|"검증 2단 · 무거운 시험"| VRF["kedovi verify areas --repo R --run (바뀐 파일 → 영역 시험, vars.verify.areaMap)<br/>kedovi verify full --repo R (전체 실제 스택 시험, 릴리스 직전 한 번 · 통과 커밋 기록)<br/>kedovi heavy run -- 명령 · heavy status (줄 · 부하 · 예상 시작 · 끝) · heavy set (코어당 부하 기준)<br/>→ .agents/verify · .agents/heavy · 릴리스 MR 때 기록이 낡았으면 경고"]
     Q -->|"작업 리더 진행판"| LDB["kedovi team step --unit 단위 --stage 단계 (리더, 단계마다 · 15분마다)<br/>kedovi team board (단계 · 끝난 것 · 다음 · 예상 종료 = 실측 범위)<br/>--left 남은 단계 · 단계 종류별 실측 · 무거운 시험 기록 · 예상과 실제 비율 보정<br/>→ .agents/status · 요청 시작 때 바뀐 단위만 훅이 메인에 넣음 · 끝난 리더 단위는 저절로 닫음"]
     Q -->|"요청 장부"| REQ["요청 시작 훅이 요청마다 번호를 붙여 기록 (맞장구 빼고 · 끼어든 메시지 포함)<br/>kedovi requests set 번호 --status 진행 · 완료 --agent 이름 --result 결과<br/>→ handoffs/id/topics/요청-목록.md · 열린 요청은 답변 끝 표 (enforce req)"]
@@ -427,6 +428,7 @@ flowchart TD
 | `kedovi ai plan claude\|gpt <요금제>` | 회사별 요금제 (빠듯 · 넉넉 · 종량). 보통은 `kedovi ai` 화면에서 |
 | `kedovi secret` | 비밀값(토큰): `set <이름> [--global]`(숨김 입력) · `list` · `test <이름>`(권한 · 만료) · `rm` · `import`(옛 telegram.env · gitlab-token · 환경변수에서) · `exec -- <명령>`(그 명령에만 주입). OS 저장소에 프로젝트별 · 전역으로, 값은 출력하지 않는다 |
 | `kedovi prefs` | 응답 언어(한국어 · English) · 대화 스타일(학습 · 일반 · 전문가) · 글 형식(개조식 · 서술식)과 개조식에서 뺄 대상 · 그림 미리보기(claude-mermaid). `language` · `style` · `writing` · `writing-except` 이 PC · 값 `team` 이 PC 값 지우기 · `--team` 팀 기본값(팀장) · `mermaid install` · `setup` 화면. 인자 없이 = 지금 값 |
+| `kedovi cases` | 시험 케이스 대조: 케이스 없는 대상 · 필수 관점 구멍 · 시험과 잇지 못한 케이스 · 판정 (`md` 추적표 · `list` · `new` 바뀐 대상). 틀은 `docs-site/테스트/` |
 | `kedovi verify` | 검증 2단: `areas --repo <이름> [--run]`(바뀐 파일 → 영역 시험, `vars.verify.areaMap`) · `full`(전체 실제 스택 시험을 무거운 시험 줄에서, 통과 커밋 기록. `vars.verify.fullSuite` = release 면 릴리스 직전 한 번) · `mark` · `status` |
 | `kedovi library` | 참고 자료 찾기 · 넣기: `ai-docs/` · `docs-site/자료실/` 을 한 번에. 조사 전에 훅이 맞는 자료를 먼저 알린다 (`kedovi team-mode enforce library`) |
 | `kedovi usage` | 주간 사용량 속도 · 오늘 몫: 사용률 · 단계 · 줄어든 상한. 빠르거나 오늘 몫이 줄면 훅이 상한을 줄이고, 다 쓰면 한 번 멈춘다 (`kedovi team-mode enforce pace`, 더 허용 `kedovi usage continue`) |
@@ -446,7 +448,7 @@ flowchart TD
 | `kedovi delegate watch [id]` · `status [id]` · `list` | 다른 도구에 맡긴 작업(위임)의 진행: 상대 에이전트가 읽고 실행하는 것을 줄마다 · 지금 현황 한 번 · 목록 |
 | `kedovi team watch` | 팀원 tmux 창에 붙기: 지금 팀의 소켓(`claude-swarm-<번호>`)을 찾아 읽기 전용으로 (`--rw` 입력도 · `--print` 명령만) |
 | `kedovi report new "<제목>"` · `link` · `list` · `open` · `serve` · `stop` | 보고 페이지: 채팅은 결론 · 핵심 · `자세히: <링크>`, 자세한 보고는 `.agents/reports/` → 이 PC 웹 페이지(현황판 틀) |
-| `kedovi trace run --test <테스트>` · `run --request "<METHOD> <주소>"` · `run --web "<조작 단계>"` · `list` · `open` | 실행 흐름 디버깅 (trace 팩, Java · Python · 웹 화면 · Node): 테스트 · 로컬 서버 요청 · 화면 조작 한 번을 줄마다 값 · SQL · 요청과 함께 기록 → 이 PC 웹 페이지 |
+| `kedovi trace run --test <테스트>` · `run --request "<METHOD> <주소>"` · `run --web "<조작 단계>"` · `list` · `open` · `auto` · `keep` · `pin` | 실행 흐름 디버깅 (trace 팩, Java · Python · 웹 화면 · Node): 테스트 · 로컬 서버 요청 · 화면 조작 한 번을 줄마다 값 · SQL · 요청과 함께 기록 → 이 PC 웹 페이지. 리뷰 · 테스트 뒤 바뀐 코드의 테스트를 자동 기록, 문서 사이트 「테스트 › 디버깅 기록」 |
 | `kedovi tips` | 화면 보기 안내: `/tui fullscreen` · `/focus` · `Ctrl+O` (start 가 처음 한 번) |
 | `kedovi suggest` | 기능 추천 기록: 대화 중 추천받은 기능 · 결정(씀 · 안 씀) 보기 · 다시 묻기 · 끄기 |
 | `kedovi agents watch` | 에이전트 진행 보기: 메인 → 작업 리더 → 팀원 나무로 상태 · 마지막 행동 (Claude Code, 이름 없는 서브에이전트도). `--once` · `--all` · `--json` · `--tmux` |
@@ -541,7 +543,7 @@ flowchart TD
 | `.agents/status/site-server.json` | `kedovi start` | 이 PC 만 (gitignore) | 백그라운드 문서 사이트 서버 (pid · 포트 · 폴더). 떠 있으면 다음 start 가 다시 쓴다 |
 | `.agents/board/` | `kedovi board` · `kedovi report` | 이 PC 만 (gitignore) | 현황판 HTML (매번 다시 만든다, 보고 포함) |
 | `.agents/reports/<날짜>/<시각>.md` | `kedovi report new` | 이 PC 만 (gitignore) | 보고 페이지 원본 (채팅의 `자세히: <링크>` 가 가리키는 곳) |
-| `.agents/traces/<날짜>/<시각>-<대상>.json` | `kedovi trace run` | 이 PC 만 (gitignore) | 실행 흐름 기록 (값 · SQL · 지나간 소스 포함, 실제 데이터가 들어 있다) |
+| `.agents/traces/<날짜>/<시각>-<대상>.json` | `kedovi trace run` · 리뷰 · 테스트 뒤 자동 기록 | 이 PC 만 (gitignore) | 실행 흐름 기록 (값 · SQL · 지나간 소스 · 바뀐 줄 포함, 실제 데이터가 들어 있다). 목록 `index.json` · 핀 `pins.json` · 자동 기록 로그 `auto.log`. 200건 · 500MB 넘으면 옛것부터 지움 |
 | `docs-site/` | 사람 · 에이전트 · `kedovi docs adopt` · init(뼈대) · upgrade(기획 repo 가 없을 때 뼈대) | git 공유 (워크스페이스 repo) | 사람 문서 원본: 개요 · 설계 · 기능(기능마다 한 파일) · 화면 · 데이터 · 자료실, 메뉴 `docs-site.json`. 새로 쓰는 md 는 워크스페이스 커밋 훅이 글 형식을 본다 |
 | `.agents/site/` · `.agents/site.serve.json` | `kedovi docs build` · `kedovi docs serve` | 이 PC 만 (gitignore) | 워크스페이스 문서 사이트 HTML · 빌드 DB(`assets/site-db.json`) · 떠 있는 서버 주소. Pages 는 CI 가 따로 빌드한다 |
 | `.agents/site.remote.json` | `kedovi docs build` | 이 PC 만 (gitignore) | 빌드 때 원격(GitLab · GitHub)에서 읽은 이슈 · 작업 항목 · 마일스톤 · 게시판 · 의견. `kedovi docs check` 가 다시 읽지 않고 이것으로 비교한다 |

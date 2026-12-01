@@ -13,7 +13,7 @@
   function firstLeaf(items) {
     for (var i = 0; i < (items || []).length; i++) {
       var x = items[i];
-      if (x.hide) continue;
+      if (x.hide || x.local) continue;
       if (x.items) { var f = firstLeaf(x.items); if (f) return f; } else return x.p;
     }
     return null;
@@ -58,8 +58,11 @@
   var Chev = function () { return html`<svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>`; };
   var NewB = function () { return html`<span class="newb">새로</span>`; };
 
+  /* 이 PC 서버 전용 화면(local): 서버가 그 자료를 줄 때만 보인다 (Pages · 파일로 열면 숨김) */
+  DS.localOk = function (k) { var w = DS.conn && DS.conn.mode === "local" && DS.conn.who; return !!(w && w.local && w.local[k]); };
+  var shownItem = function (x) { return !x.hide && (!x.local || DS.localOk(x.local)); };
   function Items(props) {
-    return props.items.filter(function (x) { return !x.hide; }).map(function (x) {
+    return props.items.filter(shownItem).map(function (x) {
       if (x.sec) return html`<div class="nav-sec-wrap" key=${x.k}><div class="nav-sec">${x.sec}</div><${Items} items=${x.items} isOpen=${props.isOpen} toggle=${props.toggle} cur=${props.cur} isNew=${props.isNew} db=${props.db} /></div>`;
       if (x.items) return html`<details class="nav-dir" key=${x.k} open=${props.isOpen(x.k)} onToggle=${props.toggle(x.k)}><summary><${Chev} />${x.dir}</summary><${Items} items=${x.items} isOpen=${props.isOpen} toggle=${props.toggle} cur=${props.cur} isNew=${props.isNew} db=${props.db} /></details>`;
       var on = x.p === props.cur;

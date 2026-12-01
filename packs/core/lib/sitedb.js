@@ -624,6 +624,23 @@ function screenQuality(root) {
   return out.sort((a, b) => a.id.localeCompare(b.id));
 }
 
+/**
+ * 시험 케이스 대조 (lib/cases.js): 케이스 · 대상 · 구멍 · 판정. 케이스 문서도 관점표도 없으면 null (화면이 「아직 없음」)
+ * 사이트에는 경로 · 이름만 싣는다 (시험 결과 값은 없음)
+ */
+function casesOf(ws) {
+  if (!ws || !ws.root) return null;
+  let a;
+  try { a = require('./cases').analyze(ws); } catch { return null; }
+  if (!a.cases.length && !a.views.length) return null;
+  return {
+    counts: a.counts, reportAt: a.reportAt, results: a.results, config: a.config, views: a.views,
+    cases: a.cases.map((c) => ({ id: c.id, title: c.title, view: c.view, layer: c.layer, prio: c.prio, targets: c.targets, verdict: c.verdict, why: c.why, rel: c.rel, src: c.src, links: c.links.map((l) => ({ how: l.how, test: l.test, repo: l.repo })) })),
+    targets: a.targets.map((t) => ({ id: t.id, kind: t.kind, cases: t.cases })),
+    holes: a.holes, dup: a.dup,
+  };
+}
+
 function build(opts) {
   const { ws = {}, src, title, files = {}, docs = [], index = { ids: {} }, pageOf, remote = null, apis = [], asyncs = [], library = [], config = {}, builtAt = null } = opts;
   const who = personMap(ws);
@@ -784,7 +801,7 @@ function build(opts) {
   return {
     version: 2, layout: 'workspace', title, builtAt, project, profile, metrics, stages: STAGES,
     features, milestones, docs: docList, ids, relations, changes,
-    team: teamInfo(ws), issues, workItems, board, backlog: planBacklog(ws.root), screenQuality: screenQuality(ws.root),
+    team: teamInfo(ws), issues, workItems, board, backlog: planBacklog(ws.root), screenQuality: screenQuality(ws.root), cases: casesOf(ws),
     files: library.filter((f) => !f.big).map(({ name, path: p, kind, by, at, size }) => ({ name, path: p, kind, by, at, size })),
     comments,
     remote: remote ? { kind: remote.kind || null, web: remote.web || null, project: remote.project || null, api: remote.api || null, pages: remote.pages || null, commentIssues: remote.commentIssues || {} } : { kind: null, web: null, project: null, api: null, pages: null, commentIssues: {} },
@@ -811,4 +828,4 @@ function stable(db) {
   return d;
 }
 
-module.exports = { screenQuality, planBacklog, STAGES, FEATURE_DIR, BOARD_DIR, FILES_DIR, COMMENTS_DIR, ID_RE, ISSUE_RE, MAX_FILE, featureMeta, featureParts, featureExtras, findAsyncApis, asyncChannels, computeMetrics, headMeta, bodyOf, mdTables, idsIn, kindOf, build, stable, teamInfo, localIssues, localBoard, localComments, libraryFiles, findApis, commentFile, personMap, lastTouch, recentChanges };
+module.exports = { screenQuality, casesOf, planBacklog, STAGES, FEATURE_DIR, BOARD_DIR, FILES_DIR, COMMENTS_DIR, ID_RE, ISSUE_RE, MAX_FILE, featureMeta, featureParts, featureExtras, findAsyncApis, asyncChannels, computeMetrics, headMeta, bodyOf, mdTables, idsIn, kindOf, build, stable, teamInfo, localIssues, localBoard, localComments, libraryFiles, findApis, commentFile, personMap, lastTouch, recentChanges };

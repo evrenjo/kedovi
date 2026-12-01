@@ -71,6 +71,10 @@ aside { display: flex; flex-direction: column; min-height: 0; background: var(--
 .node.ex .nm { color: var(--err); }
 .badge { font-size: 10px; border-radius: 4px; padding: 0 5px; background: var(--sql-bg); color: var(--sql); }
 .badge.err { background: transparent; color: var(--err); border: 1px solid var(--err); }
+.badge.chg { background: transparent; color: var(--ok); border: 1px solid var(--ok); }
+.ln.chg .num { box-shadow: inset -3px 0 0 var(--ok); color: var(--ok); }
+.ln.chg:not(.hit) .tx { background: color-mix(in srgb, var(--ok) 7%, transparent); }
+.chip.chg { color: var(--ok); }
 .layer { font-size: 10px; border-radius: 4px; padding: 0 5px; border: 1px solid var(--line); color: var(--muted); }
 section.right { display: grid; grid-template-rows: minmax(0, 1fr) 6px var(--bottom, 34%); grid-template-columns: minmax(0, 1fr); min-height: 0; min-width: 0; }
 .gutr { cursor: row-resize; background: var(--line); opacity: .35; }
@@ -165,14 +169,14 @@ table.ps th { color: var(--muted); font-weight: 500; }
         <option value="all">테스트 코드까지 전체</option>
       </select></div>
       <div class="row"><span>파일</span><select id="file" title="이 파일의 함수만"></select></div>
-      <div class="row"><label><input type="checkbox" id="onlySql" style="width:auto"> SQL · 요청 · 예외만</label><span class="spacer"></span><span id="count"></span></div>
+      <div class="row"><label><input type="checkbox" id="onlySql" style="width:auto"> SQL · 요청 · 예외만</label><label id="onlyChgBox" hidden><input type="checkbox" id="onlyChg" style="width:auto"> 바뀐 함수만</label><span class="spacer"></span><span id="count"></span></div>
     </div>
     <div class="tree" id="tree"></div>
   </aside>
   <div class="gut" id="gut"></div>
   <section class="right">
     <div class="code">
-      <div class="stepbar"><button id="prev" disabled>◀ 이전 단계</button><button id="next" disabled>다음 단계 ▶</button><span id="stepNo"></span><span class="hint">노란 줄이 실행된 줄 (누르면 그 줄의 값) · 키보드 ← →</span></div>
+      <div class="stepbar"><button id="prev" disabled>◀ 이전 단계</button><button id="next" disabled>다음 단계 ▶</button><span id="stepNo"></span><span class="hint">노란 줄이 실행된 줄 (누르면 그 줄의 값) · 초록 줄 번호 = 바뀐 줄 · 키보드 ← →</span></div>
       <div class="code-head" id="codeHead"></div>
       <div class="src" id="src"><div class="empty">왼쪽에서 함수를 고르세요</div></div>
     </div>
@@ -395,6 +399,13 @@ function build() {
     if (st.k === 'net') c.net += 1;
   }
   classify();
+  // 바뀐 줄 (기록할 때 git 차이): 그 함수에서 실행된 줄 중 바뀐 줄이 있으면 「바뀜」
+  for (const c of calls.values()) {
+    const f = B.files[c.first.src];
+    const chg = f && f.changed ? new Set(f.changed) : null;
+    c.chg = chg ? [...c.lines.keys()].filter((n) => chg.has(n)).length : 0;
+  }
+  if ([...calls.values()].some((c) => c.chg)) $('onlyChgBox').hidden = false;
 }
 
 // ── 진입점 · 필터 · 테스트 가리기 ──
@@ -465,6 +476,7 @@ function applyScope() {
   for (const c of calls.values()) {
     let ok = scope === 'all' || (scope === 'app' ? !c.test : c.api && !c.cross && !c.underCross);
     if (ok && file && c.first.src !== file) ok = false;
+    if (ok && $('onlyChg').checked && !c.chg && !c.first.ev) ok = false;
     if (ok) shown.add(c.c);
   }
   navSteps = lineSteps.filter((s) => shown.has(s.c));
@@ -512,6 +524,9 @@ function header() {
     `<span class="chip">${Math.max(0, (t.endedAt || 0) - (t.startedAt || 0))}ms (기록 중 느려짐 포함)</span>`,
     m.response ? `<span class="chip ${m.response.status >= 400 || !m.response.status ? 'err' : ''}">응답 <b>${esc(m.response.status || m.response.error)}</b></span>` : '',
     `<span class="chip">${esc(new Date(m.at).toLocaleString())}</span>`,
+    m.changed && m.changed.lines ? `<span class="chip chg" title="${esc(`${(m.git || {}).against || ''} 기준 바뀐 줄 중 이 실행에서 돈 줄`)}">바뀐 줄 <b>${m.changed.run} / ${m.changed.lines}</b> 실행</span>` : '',
+    m.git && m.git.branch ? `<span class="chip">${esc(m.git.branch)}${m.git.commit ? ` · ${esc(m.git.commit)}` : ''}${m.git.dirty ? ' · 커밋 전' : ''}</span>` : '',
+    m.origin && m.origin.from && m.origin.from !== 'manual' ? `<span class="chip" title="${esc(m.origin.why || '')}">${m.origin.from === 'review' ? '리뷰 뒤 자동' : '테스트 뒤 자동'}</span>` : '',
   ];
   $('meta').innerHTML = chips.join('');
   const notes = [...(m.notes || [])];
@@ -541,7 +556,7 @@ function renderTree() {
         box.appendChild(row);
         continue;
       }
-      row = mk(`node${selCall === st.c ? ' sel' : ''}`, st.d - minD, `<span class="no">${++n}</span><span class="nm"><span class="cls">${esc(simple(st.cls))}.</span>${esc(st.m)}()</span>${ly ? `<span class="layer">${ly}</span>` : ''}${c.sql ? `<span class="badge">SQL ${c.sql}</span>` : ''}${c.net ? `<span class="badge">요청 ${c.net}</span>` : ''}${c.ex ? '<span class="badge err">예외</span>' : ''}<span class="fl">${esc(fileOf(st).split('/').pop())}:${st.ln}</span>`);
+      row = mk(`node${selCall === st.c ? ' sel' : ''}`, st.d - minD, `<span class="no">${++n}</span><span class="nm"><span class="cls">${esc(simple(st.cls))}.</span>${esc(st.m)}()</span>${ly ? `<span class="layer">${ly}</span>` : ''}${c.sql ? `<span class="badge">SQL ${c.sql}</span>` : ''}${c.net ? `<span class="badge">요청 ${c.net}</span>` : ''}${c.ex ? '<span class="badge err">예외</span>' : ''}${c.chg ? `<span class="badge chg" title="이 함수에서 실행된 바뀐 줄 ${c.chg}줄">바뀜 ${c.chg}</span>` : ''}<span class="fl">${esc(fileOf(st).split('/').pop())}:${st.ln}</span>`);
       row.onclick = () => selectCall(st.c, st);
     } else if (st.k === 'sql') {
       if (shownOwner(st.c) === null) continue;
@@ -616,6 +631,7 @@ function renderCode() {
   if ($('up')) $('up').onclick = () => selectCall(st.p, steps[st.site] || null);
   if (!f || !f.text) { $('src').innerHTML = `<div class="empty">소스 파일을 찾지 못했습니다 (${esc(st.src)})</div>`; return; }
   const lines = f.text.split('\n');
+  const chg = new Set(f.changed || []);
   const otherHits = new Set();
   for (const s of steps) if (s.k === 'line' && s.src === st.src && s.c !== selCall) otherHits.add(s.ln);
   const names = new Set(Object.keys(args));
@@ -630,7 +646,8 @@ function renderCode() {
     const no = i + 1;
     const hits = call.lines.get(no);
     const row = document.createElement('div');
-    row.className = `ln${hits ? ' hit' : ''}${!hits && otherHits.has(no) ? ' other' : ''}${curStep && curStep.c === selCall && curStep.ln === no ? ' cur' : ''}`;
+    row.className = `ln${hits ? ' hit' : ''}${chg.has(no) ? ' chg' : ''}${!hits && otherHits.has(no) ? ' other' : ''}${curStep && curStep.c === selCall && curStep.ln === no ? ' cur' : ''}`;
+    if (chg.has(no)) row.title = hits ? '바뀐 줄 · 실행됨' : '바뀐 줄 · 이 기록에서 실행 안 됨';
     row.id = `L${no}`;
     const mark = hits ? (hits.length > 1 || hits[0].skipped ? `×${hits.length + (hits.reduce((n, h) => n + (h.skipped || 0), 0))}` : '●') : '';
     row.innerHTML = `<span class="mk">${mark}</span><span class="num">${no}</span><span class="tx">${highlight(text, i + 1 >= sigAt && i + 1 <= hi + 1 ? names : null) || ' '}</span>`;
@@ -786,6 +803,7 @@ addEventListener('keydown', (e) => {
 });
 $('q').oninput = renderTree;
 $('onlySql').onchange = renderTree;
+$('onlyChg').onchange = () => { fillFiles(); refilter(); };
 $('prev').onclick = () => go(-1);
 $('next').onclick = () => go(1);
 function refilter() {

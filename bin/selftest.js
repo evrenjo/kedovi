@@ -1263,7 +1263,7 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
   const env = { ...process.env, CODEX_SANDBOX_NETWORK_DISABLED: '', PATH: `${fakeBin}${path.delimiter}${process.env.PATH}` };
   const tool = path.join(dir, 'packs', 'core', 'bin', 'debate.js');
   const debate = (panel, extra = {}) => {
-    const s = spawnSync(process.execPath, [tool, 'start', '--panel', panel, '--topic', '주문'], { cwd: dir, input: '주문 탭 리뷰\n검사: npm test 통과', encoding: 'utf8', env: { ...env, ...extra } });
+    const s = spawnSync(process.execPath, [tool, 'start', '--panel', panel, '--topic', '주문', '--rounds', '3'], { cwd: dir, input: '주문 탭 리뷰\n검사: npm test 통과', encoding: 'utf8', env: { ...env, ...extra } });
     const id = (s.stdout.match(/토론 id: (\S+)/) || [])[1];
     const w = id ? spawnSync(process.execPath, [tool, 'wait', id, '--timeout', '120'], { cwd: dir, encoding: 'utf8', env: { ...env, ...extra } }) : { stdout: '' };
     return { start: s.stdout, status: s.status, out: w.stdout, id };

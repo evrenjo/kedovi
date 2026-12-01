@@ -80,7 +80,15 @@ function buildPrompt({ role, mode, task, to, prior }) {
 /** 읽기 전용 claude 리뷰어가 쓸 수 있는 셸 명령 (git -C 는 커밋까지 열리므로 cd 로 들어간다) */
 const READ_SHELL = ['cd', 'git diff', 'git show', 'git log', 'git status', 'git blame', 'git ls-files', 'grep', 'rg', 'ls', 'wc'];
 
+/** Antigravity CLI(agy, 2026-05 Gemini CLI 후속) 읽기 전용 실행: -p 한 번 · 터미널 샌드박스 · 권한 자동 승인 없음 (편집 요청은 승인할 사람이 없어 돌지 않는다).
+ *  이 킷에서 실제 실행은 확인 전이다. 끝나면 run() 이 git status 를 비교해 무엇이든 바뀌었으면 결과를 버린다 (AGY_GUARD). 출처: antigravity.google/docs/cli/reference */
+function agyArgs({ model, effort, promptFile }) {
+  return ['-p', `읽기 전용 리뷰 작업이다. 파일을 고치거나 상태를 바꾸는 명령은 실행하지 않는다. 작업 지시서는 이 파일에 있다. 먼저 읽고 그대로 따른다: ${promptFile}`,
+    '--output-format', 'text', '--sandbox', '--print-timeout', '1500s', '--add-dir', path.dirname(promptFile), ...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : [])];
+}
+
 function commandFor({ to, model, effort, mode, outFile }) {
+  if (to === 'agy') return { bin: 'agy', args: agyArgs({ model, effort, promptFile: path.join(path.dirname(outFile), 'prompt.md') }) };
   if (to === 'codex') {
     return { bin: 'codex', args: ['exec', '--skip-git-repo-check', '--sandbox', mode === 'write' ? 'workspace-write' : 'read-only', '-C', ROOT,
       ...(model ? ['-m', model] : []), ...(effort ? ['-c', `model_reasoning_effort="${effort}"`] : []), '--json', '-o', outFile, '-'] };
@@ -187,11 +195,12 @@ function retryLine(meta, dir) {
 
 function parseJobArgs() {
   const to = opt('to');
-  if (!['codex', 'claude'].includes(to)) throw new Error('--to 는 codex | claude');
+  if (!['codex', 'claude', 'agy'].includes(to)) throw new Error('--to 는 codex | claude | agy');
   const role = opt('role');
   if (!role) throw new Error('--role <역할> 이 필요합니다');
-  const mode = opt('mode', 'write');
+  const mode = opt('mode', to === 'agy' ? 'read' : 'write');
   if (!['write', 'read'].includes(mode)) throw new Error('--mode 는 write | read');
+  if (to === 'agy' && mode !== 'read') throw new Error('agy(Antigravity CLI)는 읽기 전용(--mode read)만 맡긴다 (이 킷에서 아직 실행 확인 전)');
   return { to, role, mode, model: opt('model'), effort: opt('effort'), scope: opt('scope'), group: opt('group') };
 }
 
@@ -350,6 +359,7 @@ async function run() {
   const r = await runCli(meta, dir);
   // claude 의 결과 = stream-json 마지막 result (없으면 응답 글을 모은 것). codex 는 -o 파일
   if (meta.to === 'claude') { const out = P.finalText(readEvents(id)); if (out) fs.writeFileSync(path.join(dir, 'out.md'), out); }
+  if (meta.to === 'agy') { try { const out = fs.readFileSync(path.join(dir, 'events.jsonl'), 'utf8').trim(); if (out) fs.writeFileSync(path.join(dir, 'out.md'), out); } catch { /* 없음 */ } }
   const after = dirtySnapshot();
   const changed = {};
   for (const [repo, files] of Object.entries(after)) {
@@ -357,6 +367,8 @@ async function run() {
     const now = files.filter((f) => !was.has(f));
     if (now.length) changed[repo] = now;
   }
+  // agy 읽기 전용 지킴: 무엇이든 바뀌었으면 보고를 버리고 알린다 (되돌리지는 않는다: 사용자 파일일 수 있다)
+  if (meta.to === 'agy' && Object.keys(changed).length) { try { fs.renameSync(path.join(dir, 'out.md'), path.join(dir, 'out.discarded.md')); } catch { /* 없음 */ } r.status = r.status === 0 ? 9 : r.status; r.error = new Error(`읽기 전용인데 파일이 바뀌어 보고를 버렸습니다 (${Object.entries(changed).map(([k, v]) => `${k}: ${v.slice(0, 5).join(', ')}`).join(' · ')}). 바뀐 것을 확인하세요`); }
   const stale = meta.print ? staleSince(meta.print, fingerprint(), meta.mode === 'write' ? after : {}) : {};
   const endedAt = Date.now();
   if (r.status === 0 && meta.reviewTrees) { try { const R = require('../lib/review'); R.record(ROOT, ws, R.settings(ROOT), { by: `${meta.role} 위임 → ${meta.to}`, trees: meta.reviewTrees }); } catch { /* 기록은 부가 기능 */ } }

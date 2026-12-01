@@ -95,6 +95,16 @@ function applyProfile(root, ws) {
   const domain = domainOf(ws);
   const lines = [];
   const made = [];
+  // 시험 문서 틀 (안내 · 관점표 · 대응표 · 케이스 틀): 모든 워크스페이스에, 없는 것만
+  const tests = [];
+  for (const rel of listFiles(path.join(ASSETS, 'workspace', 'docs-site'), '테스트')) {
+    const to = path.join(src, rel);
+    if (fs.existsSync(to)) continue;
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.copyFileSync(path.join(ASSETS, 'workspace', 'docs-site', rel), to);
+    tests.push(rel.split(path.sep).join('/'));
+  }
+  if (tests.length) lines.push(`시험 문서 틀 ${tests.length}개 더함 (docs-site/): ${tests.join(' · ')} · 쓰는 법은 테스트/README.md, 대조는 kedovi cases`);
   for (const key of [type, domain]) {
     for (const rel of stubFiles(key)) {
       const to = path.join(src, rel);

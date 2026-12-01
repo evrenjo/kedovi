@@ -5,6 +5,7 @@
  * 화면 이름 대조: backend.layout = component-web 이고 vars.backend.viewsOnCommit 이 off 가 아니면, 화면 폴더(views · pages)가 바뀐 커밋에 kedovi views check 의 어긋남을 알린다 (기획 repo 없어도).
  * AI 티: screens 팩이 켜져 있고 vars.screens.slopOnCommit 이 off 가 아니면, 바뀐 화면 파일(기획 repo 는 prototype/ 아래만)을 kedovi screens slop 으로 본다.
  * 화면 체크리스트: screens 팩이 켜져 있고 vars.screens.checklistOnCommit 이 off 가 아니면, 바뀐 파일 머리 30줄의 @spec 화면 ID 마다 handoffs/<사람>/screens/<화면 ID>.md 를 본다.
+ * 시험 케이스: 케이스 문서가 있고 vars.cases.onCommit 이 off 가 아니면, 바뀐 대상(기능 · API · 화면 ID) 중 케이스 없는 것을 알린다 (kedovi cases new, 워크스페이스 · 기획 · 코드 repo 커밋 모두).
  * 명령 문자열에서 git commit 과 폴더(cd <폴더> && · git -C <폴더>)를 찾는다 (review-gate.js 와 같은 방식). 알아보지 못하면 조용히 통과한다.
  */
 'use strict';
@@ -32,10 +33,15 @@ run(() => {
   if (c) dir = path.resolve(dir, unquote(c[1]));
   const inside = (r) => (path.resolve(dir) + path.sep).startsWith(path.resolve(r.dir) + path.sep);
   const docsRepo = ws.repos.find((r) => r.kind === 'docs' && inside(r));
-  if (docsRepo) { const s = slopNote(ws, docsRepo, /(^|[\\/])prototype[\\/]/); if (s) note(s); return; }
+  if (docsRepo) { const s = [slopNote(ws, docsRepo, /(^|[\\/])prototype[\\/]/), casesNote(ws, ROOT)].filter(Boolean).join('\n'); if (s) note(s); return; }
   const repo = ws.repos.find((r) => r.kind === 'code' && inside(r));
-  if (!repo) return;
+  if (!repo) { // 워크스페이스 자체 커밋 (docs-site/ 기획 문서)
+    if ((path.resolve(dir) + path.sep).startsWith(path.resolve(ROOT) + path.sep) && !ws.repos.some(inside)) { const c = casesNote(ws, ROOT); if (c) note(c); }
+    return;
+  }
   const notes = [];
+  const cn = casesNote(ws, ROOT);
+  if (cn) notes.push(cn);
   if (hasDocs && String(((ws.vars || {}).docs || {}).traceOnCommit || 'warn') !== 'off') {
     const r = spawnSync(process.execPath, [path.join(ROOT, 'packs', 'core', 'bin', 'docs-site.js'), 'trace', '--new'], { cwd: ROOT, encoding: 'utf8', timeout: 20000 });
     const out = String(r.stdout || '');
@@ -50,6 +56,19 @@ run(() => {
   if (slop) notes.push(slop);
   if (notes.length) note(notes.join('\n'));
 });
+
+/** 바뀐 대상(기능 · API · 화면 ID) 중 시험 케이스가 없는 것 (kedovi cases new). 케이스 문서가 하나도 없거나 vars.cases.onCommit 이 off 면 조용 */
+function casesNote(ws, ROOT) {
+  if (String(((ws.vars || {}).cases || {}).onCommit || 'warn') === 'off') return '';
+  let C;
+  try { C = require('../lib/cases'); } catch { return ''; }
+  try { if (!C.readDocs(ws).cases.length) return ''; } catch { return ''; }
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'packs', 'core', 'bin', 'cases.js'), 'new', '--json'], { cwd: ROOT, encoding: 'utf8', timeout: 20000 });
+  let list = [];
+  try { list = JSON.parse(String(r.stdout || '{}')).missing || []; } catch { return ''; }
+  if (!list.length) return '';
+  return `⚠ 시험 케이스가 없는 바뀐 대상 ${list.length}개: ${list.slice(0, 10).join(', ')}${list.length > 10 ? ` 외 ${list.length - 10}개` : ''}. docs-site/테스트/케이스/ 에 케이스를 더하거나(규칙: 시험 케이스 쓰기), 이번 작업 범위가 아니면 사용자에게 알린다 (끄기: vars.cases.onCommit off)`;
+}
 
 /** 바뀐 화면 파일의 AI 티 (screens 팩 kedovi screens slop --changed). only = 이 경로 모양만 (기획 repo 는 prototype/ 아래) */
 function slopNote(ws, repo, only) {

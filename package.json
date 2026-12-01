@@ -1,8 +1,8 @@
 {
   "name": "kedovi",
-  "version": "0.115.0",
+  "version": "0.116.0",
   "private": false,
-  "description": "Claude Code · Codex 팀 개발 하네스: 룰 · 스킬(가이드)과 훅 · 커밋 검사(센서)로 의도 인터뷰 → 착수 전 확인 → 검사 → 리뷰를 지킴 · 메인은 대화, 작업은 리더 · 팀원 병렬 · 하루 사용량 몫 · 참고 자료 찾기 · 스피커 음성 보고 · 시안 → 프로토타입 · 화면 품질(WCAG 2.2 · KRDS) · 프로젝트 사이트 · 요청 장부",
+  "description": "Claude Code · Codex 팀 개발 하네스: 룰 · 스킬(가이드)과 훅 · 커밋 검사(센서)로 의도 인터뷰 → 착수 전 확인 → 검사 → 리뷰를 지킴 · 메인은 대화, 작업은 리더 · 팀원 병렬 · 하루 사용량 몫 · 참고 자료 찾기 · 3사 교차 · 토론 리뷰 · 시험 케이스 추적 · 리뷰 · 테스트 뒤 디버깅 기록 · 스피커 음성 보고 · 시안 → 프로토타입 · 화면 품질(WCAG 2.2 · KRDS) · 프로젝트 사이트 · 요청 장부",
   "keywords": [
     "claude-code",
     "codex",
@@ -43,7 +43,11 @@
     "context-engineering",
     "guardrails",
     "knowledge-base",
-    "text-to-speech"
+    "text-to-speech",
+    "test-case-management",
+    "traceability-matrix",
+    "multi-agent-debate",
+    "code-review"
   ],
   "license": "MIT",
   "repository": {

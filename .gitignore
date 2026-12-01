@@ -17,3 +17,4 @@ banned.local.txt
 .venv/
 .next/
 next-env.d.ts
+.playwright-mcp/

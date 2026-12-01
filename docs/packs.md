@@ -54,6 +54,7 @@
 | `core--40-context` | 컨텍스트 관리 | 상시 |
 | `core--41-context-detail` | 컨텍스트 관리 상세 | 필요할 때: 룰·스킬·문서를 추가·이동·삭제하거나, 스크립트를 새로 만들어 어디에 둘지 정할 때 |
 | `core--45-docs-writing` | 기획 문서 쓰기 | 필요할 때: 기획 문서(워크스페이스 docs-site/ 의 사람 문서 · 개요 · 시스템 구성 · 요구 목록 · 기능 문서 · 업무 규칙 · 결정 · 화면 · 데이터 설계 · API)를 쓰거나 고칠 때, 코드 · 화면이 기획 문서와 다를 때, 진입점 코드에 @spec 주석을 달 때 |
+| `core--46-test-cases` | 시험 케이스 쓰기 | 필요할 때: 시험 케이스 · 관점표 · 대응표 · 추적표(docs-site/테스트/)를 쓰거나 고칠 때, 기능 · API · 화면을 새로 만들어 케이스가 필요할 때, 시험 구멍 · 추적을 물을 때 |
 | `core--50-git` | git 기본 | 상시 |
 
 **스킬**
@@ -84,7 +85,7 @@
 
 **팀 에이전트 역할**: 분석 (`analyst`) · 설계 (`architect`) · 문서화 (`documenter`) · 구현 (깊게) (`implementer-deep`) · 구현 (`implementer`) · 작업 리더 (`lead`) · 리뷰 (`reviewer`) · 설계 문서 (`spec-writer`) · 테스트 (`tester`)
 
-**함께 설치**: 도구 40개 · 자동 점검 84개
+**함께 설치**: 도구 41개 · 자동 점검 84개
 
 </details>
 
@@ -873,7 +874,7 @@ Swift 소스가 있는 repo 에: 문장처럼 읽히는 이름 · 인자 레이�
 <details>
 <summary><b>trace</b> · 실행 흐름 디버깅: API · 함수 · 배치 · 화면 동작을 줄마다 값과 함께 기록해 웹으로 (Java · Python · 웹 화면 · Node)</summary>
 
-테스트 한 건 · 로컬 서버 요청 한 번 · 화면 조작을 기록해 이 PC 웹 페이지로 본다 (kedovi trace · debug-trace 스킬). 왼쪽 = 탄 함수 단계(진입점 · 서비스 · 저장소, 웹은 사용자 동작부터, 프로젝트 코드만), 오른쪽 = 코드(실행된 줄을 펼치면 회차마다 바뀐 값 · 부른 함수 · SQL · 요청), 아래 = 데이터 상세(객체 나무 · SQL 과 바인딩 값 · 요청 · 응답 본문). Java · Kotlin(JVM 디버거, Gradle · Maven · Spring), Python 3.10+(sys.monitoring, pytest · FastAPI · Flask · Django), JS · TS(원본 소스에 기록 호출을 같은 줄 안에 끼움: Vite · Next.js 화면 + Playwright e2e · 조작 단계 · 직접 조작, Next.js 는 서버 컴포넌트 · API 라우트 · 서버 액션까지 한 기록, Vitest · Jest, Node 서버). 프로젝트 코드는 고치지 않는다. 값은 필드 · 속성 값만 읽어 실행을 바꾸지 않고(지연 로딩 · 게터 그대로), 비밀번호 · 토큰 이름의 값은 가린다. 기록은 이 PC 에만(.agents/traces/)
+테스트 한 건 · 로컬 서버 요청 한 번 · 화면 조작을 기록해 이 PC 웹 페이지로 본다 (kedovi trace · debug-trace 스킬). 왼쪽 = 탄 함수 단계(진입점 · 서비스 · 저장소, 웹은 사용자 동작부터, 프로젝트 코드만), 오른쪽 = 코드(실행된 줄을 펼치면 회차마다 바뀐 값 · 부른 함수 · SQL · 요청), 아래 = 데이터 상세(객체 나무 · SQL 과 바인딩 값 · 요청 · 응답 본문). Java · Kotlin(JVM 디버거, Gradle · Maven · Spring), Python 3.10+(sys.monitoring, pytest · FastAPI · Flask · Django), JS · TS(원본 소스에 기록 호출을 같은 줄 안에 끼움: Vite · Next.js 화면 + Playwright e2e · 조작 단계 · 직접 조작, Next.js 는 서버 컴포넌트 · API 라우트 · 서버 액션까지 한 기록, Vitest · Jest, Node 서버). 프로젝트 코드는 고치지 않는다. 값은 필드 · 속성 값만 읽어 실행을 바꾸지 않고(지연 로딩 · 게터 그대로), 비밀번호 · 토큰 이름의 값은 가린다. 리뷰 · 테스트가 끝나면 바뀐 코드가 지나는 테스트를 골라 뒤에서 자동 기록하고(kedovi trace auto), 지난 기록은 이 PC 문서 사이트 「테스트 › 디버깅 기록」 에서 바뀐 줄 표시와 함께 하나씩 본다. 기록은 이 PC 에만(.agents/traces/, 200건 · 500MB)
 
 | 항목 | 내용 |
 |---|---|
@@ -886,7 +887,7 @@ Swift 소스가 있는 repo 에: 문장처럼 읽히는 이름 · 인자 레이�
 |---|---|
 | `debug-trace` | API · 함수 · 배치 · 화면 동작 한 번의 실행 흐름을 줄마다 값과 함께 기록해 이 PC 웹 페이지로 보여 준다 (kedovi trace). |
 
-**함께 설치**: 도구 3개
+**함께 설치**: 도구 5개 · 자동 점검 1개
 
 </details>
 <!-- /packs:catalog -->

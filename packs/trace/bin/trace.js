@@ -10,8 +10,12 @@
  *   공통: [--sql on|off] [--max-steps] [--max-hits 30] [--title "<제목>"] [--timeout 초]. Java 만 [--include 패키지,…], 웹만 [--project <Playwright 프로젝트>]
  *   list [--n 10]                                          최근 기록
  *   open [파일]                                            브라우저로 (없으면 가장 최근)
+ *   auto [on|off]                                          리뷰 · 테스트 뒤 자동 기록 켜기 · 끄기 (기본 켬, 이 PC)
+ *   auto run [--from review|test] [--max 3] [--dry-run] [--wait]   바뀐 코드가 지나는 테스트를 골라 뒤에서 기록 (auto.js)
+ *   pin | unpin <파일>                                     보관 정리에서 빼기 · 되돌리기
+ *   keep [<건수> [<MB>]]                                   보관 상한 (기본 200건 · 500MB, 넘으면 오래된 것부터 지움)
  * 언어별 기록: Java = 이 파일 + assets/java/Recorder.java (JDI) · Python = py.js + assets/python (sys.monitoring) · JS = js.js + assets/js (소스 계측)
- * 기록은 이 PC 에만 (.agents/traces/, gitignore). 값은 필드 · 속성 값만 읽는다 (실행이 바뀌지 않게). 비밀번호 · 토큰 이름의 값은 가린다
+ * 기록은 이 PC 에만 (.agents/traces/, gitignore, 목록 · 바뀐 줄 · 보관은 store.js). 문서 사이트(kedovi docs serve)의 「테스트 › 디버깅 기록」 에서 모두 본다. 값은 필드 · 속성 값만 읽는다 (실행이 바뀌지 않게). 비밀번호 · 토큰 이름의 값은 가린다
  */
 'use strict';
 const fs = require('fs');
@@ -263,6 +267,8 @@ function dirLang(dir, want) {
   return has.java ? 'java' : has.python ? 'python' : has.node ? 'node' : null;
 }
 
+let RUN_DIR = null; // 기록하는 프로젝트 폴더 (바뀐 줄을 여기서 본다)
+
 async function run(opts) {
   const { load } = require(path.join(__dirname, '..', '..', 'core', 'lib', 'workspace.js'));
   let ws = null;
@@ -278,6 +284,7 @@ async function run(opts) {
   }
   if (!dir || !fs.existsSync(dir)) fail('기록할 repo 를 찾지 못했습니다. --repo <이름> 이나 --dir <경로> 를 주세요');
   const lang = dirLang(dir, want);
+  RUN_DIR = lang === 'node' || lang === 'web' ? jsDir(dir) || dir : dir;
   if (!lang) fail(`${dir}: ${want ? `${want} 프로젝트가 아닙니다` : 'JVM(Gradle · Maven) · Python · Node 프로젝트를 찾지 못했습니다'}`);
   if (lang === 'python') return runPython(opts, ROOT, dir);
   if (lang === 'node' || lang === 'web') {
@@ -412,11 +419,19 @@ async function run(opts) {
 
 /** 묶음(meta · trace · files)을 쓰고 요약 · 링크를 찍는다 (모든 언어 공통) */
 function finishBundle(ROOT, meta, trace, files, slug) {
-  const file = writeBundle(ROOT, { meta, trace, files }, slug);
+  const store = require('./store');
+  // 어디서 시작했나 (자동 기록이면 auto.js 가 넘긴다) · 바뀐 줄 (기록한 repo 의 git 차이)
+  try { meta.origin = JSON.parse(process.env.KEDOVI_TRACE_ORIGIN || 'null') || { from: 'manual' }; } catch { meta.origin = { from: 'manual' }; }
+  const bundle = store.annotate({ meta, trace, files }, RUN_DIR);
+  const file = writeBundle(ROOT, bundle, slug);
+  let removed = 0;
+  try { removed = store.added(ROOT, file, bundle); } catch { /* 목록은 다음에 다시 만든다 */ }
   const R = require(path.join(__dirname, '..', '..', 'core', 'lib', 'reports.js'));
   const url = urlOf(ROOT, R.ensureServer(ROOT), file);
   const s = summary(trace);
   console.log(`✔ 기록: 호출 ${s.calls} · 줄 ${s.lines} · SQL ${s.sql}${s.net ? ` · 요청 ${s.net}` : ''} · 예외 ${s.ex}${trace.truncated ? ' (상한에서 멈춤)' : ''}`);
+  if (meta.changed && meta.changed.lines) console.log(`  바뀐 줄: ${meta.changed.lines}줄 중 ${meta.changed.run}줄 실행 (${meta.git.against || meta.git.branch} 기준)`);
+  if (removed) console.log(`  보관 상한: 옛 기록 ${removed}건 지움 (kedovi trace keep 으로 바꿈, 핀 단 기록은 남김)`);
   for (const n of meta.notes || []) console.log(`  ⚠ ${n}`);
   if (meta.response) console.log(`  응답: ${meta.response.status || meta.response.error}`);
   console.log(`파일: ${path.relative(ROOT, file)}`);
@@ -536,29 +551,14 @@ function tail(file, n = 15) {
 
 function fail(msg) { console.error(`✖ ${msg}`); process.exit(1); }
 
-function list(root) {
-  const base = path.join(root, DIR);
-  const out = [];
-  (function walk(d) {
-    let es = [];
-    try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
-    for (const e of es) {
-      const p = path.join(d, e.name);
-      if (e.isDirectory() && e.name !== 'tmp') walk(p);
-      else if (e.name.endsWith('.json')) out.push({ file: p, mtime: fs.statSync(p).mtimeMs });
-    }
-  })(base);
-  return out.sort((a, b) => b.mtime - a.mtime);
-}
-
 function main() {
   const argv = process.argv.slice(2);
   const opts = { headers: [] };
   const pos = [];
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
-    if (a === '-H' || a === '--header') { opts.headers.push(argv[i + 1]); i += 1; } else if (/^--(manual|headed)$/.test(a) || (a === '--web' && (argv[i + 1] === undefined || argv[i + 1].startsWith('--')))) {
-      opts[a.slice(2)] = true;
+    if (a === '-H' || a === '--header') { opts.headers.push(argv[i + 1]); i += 1; } else if (/^--(manual|headed|dry-run|wait)$/.test(a) || (a === '--web' && (argv[i + 1] === undefined || argv[i + 1].startsWith('--')))) {
+      opts[a.slice(2).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = true;
     } else if (a.startsWith('--')) {
       const k = a.slice(2).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
       opts[k] = argv[i + 1];
@@ -570,21 +570,25 @@ function main() {
   try { root = load().root; } catch { /* 밖 */ }
   const cmd = pos[0];
   if (cmd === 'run') return run(opts).catch((e) => fail(e.stack || e.message));
+  const store = require('./store');
   if (cmd === 'list' || !cmd) {
-    const items = list(root).slice(0, Number(opts.n) || 10);
+    const items = store.index(root).slice(0, Number(opts.n) || 10);
     if (!items.length) { console.log('기록이 없습니다 (kedovi trace run --test <테스트> · --request "<METHOD> <주소>" · --web "<조작 단계>")'); return undefined; }
     const R = require(path.join(__dirname, '..', '..', 'core', 'lib', 'reports.js'));
     const st = R.readState(root);
     const port = st && st.pid && R.alive(st.pid) ? st.port : null;
+    const FROM = { review: '리뷰', test: '테스트', manual: '직접' };
     for (const it of items) {
-      let title = '';
-      try { title = JSON.parse(fs.readFileSync(it.file, 'utf8')).meta.title; } catch { /* 깨짐 */ }
-      console.log(`${new Date(it.mtime).toLocaleString()} · ${title} · ${port ? urlOf(root, port, it.file) : path.relative(root, it.file)}`);
+      const f = path.join(store.baseOf(root), it.rel);
+      const ch = it.changed && it.changed.lines ? ` · 바뀐 줄 ${it.changed.run}/${it.changed.lines} 실행` : '';
+      console.log(`${it.at ? new Date(it.at).toLocaleString() : ''} · ${FROM[(it.origin || {}).from] || '직접'}${it.pin ? ' · 📌' : ''} · ${it.title}${ch} · ${port ? urlOf(root, port, f) : path.relative(root, f)}`);
     }
+    const site = siteUrl(root);
+    if (site) console.log(`문서 사이트에서 모두 보기: ${site}_/debug.html`);
     return undefined;
   }
   if (cmd === 'open') {
-    const f = pos[1] ? path.resolve(pos[1]) : (list(root)[0] || {}).file;
+    const f = pos[1] ? path.resolve(pos[1]) : (() => { const e = store.index(root)[0]; return e ? path.join(store.baseOf(root), e.rel) : null; })();
     if (!f) { console.log('기록이 없습니다'); return undefined; }
     const R = require(path.join(__dirname, '..', '..', 'core', 'lib', 'reports.js'));
     const u = urlOf(root, R.ensureServer(root), f);
@@ -593,8 +597,30 @@ function main() {
     spawnSync(opener[0], opener[1], { stdio: 'ignore' });
     return undefined;
   }
-  return fail('사용법: kedovi trace run --test <테스트> · run --request "<METHOD> <주소>" · run --web "<조작 단계>" | --web --manual · list · open [파일]');
+  if (cmd === 'pin' || cmd === 'unpin') {
+    const f = pos[1] ? path.resolve(pos[1]) : null;
+    if (!f) return fail(`사용법: kedovi trace ${cmd} <기록 파일> (목록: kedovi trace list)`);
+    if (!store.pin(root, store.relOf(root, f), cmd === 'pin')) return fail(`보관소에 없는 기록입니다: ${pos[1]}`);
+    console.log(cmd === 'pin' ? '📌 핀 달기: 보관 정리에서 빠집니다' : '핀 떼기');
+    return undefined;
+  }
+  if (cmd === 'keep') {
+    if (!pos[1]) { const s = store.settings(root); console.log(`보관: 최근 ${s.keep}건 · 합계 ${s.keepMB}MB (넘으면 오래된 것부터 지움, 핀 단 기록은 남김)`); return undefined; }
+    const n = Number(pos[1]); const mb = pos[2] === undefined ? undefined : Number(pos[2]);
+    if (!(n >= 10 && n <= 5000) || (mb !== undefined && !(mb >= 50 && mb <= 20000))) return fail('사용법: kedovi trace keep <건수 10~5000> [<MB 50~20000>]');
+    const s = store.setSettings(root, { keep: n, ...(mb !== undefined ? { keepMB: mb } : {}) });
+    const r = store.prune(root, s);
+    console.log(`✔ 보관: 최근 ${s.keep}건 · 합계 ${s.keepMB}MB${r.removed ? ` (옛 기록 ${r.removed}건 지움)` : ''}`);
+    return undefined;
+  }
+  if (cmd === 'auto') return require('./auto').main(root, pos.slice(1), opts);
+  return fail('사용법: kedovi trace run --test <테스트> · run --request "<METHOD> <주소>" · run --web "<조작 단계>" | --web --manual · list · open [파일] · auto [on|off|run] · pin|unpin <파일> · keep [<건수> [<MB>]]');
 }
 
-module.exports = { buildTool, sourceFiles, packageOf, basePackages, findClass, gradleProject, mavenModule, bootMajor, sqlStarter, mapSources, summary, urlOf, specLang, dirLang, splitCmd, parseRequest };
+/** 떠 있는 문서 사이트 주소 (없으면 '') */
+function siteUrl(root) {
+  try { const s = require(path.join(__dirname, '..', '..', 'core', 'lib', 'site.js')).serving(root); return s && s.url ? s.url.replace(/\/?$/, '/') : ''; } catch { return ''; }
+}
+
+module.exports = { buildTool, sourceFiles, packageOf, basePackages, findClass, gradleProject, mavenModule, bootMajor, sqlStarter, mapSources, summary, urlOf, specLang, dirLang, jsDir, splitCmd, parseRequest };
 if (require.main === module) main();

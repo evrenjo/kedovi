@@ -3,8 +3,8 @@
 /*
  *   models [--task code|design|docs]      이 PC 에서 쓸 수 있는 모델 (설치된 CLI · kedovi ai 설정 · 로그인 요금제) 과 강점 점수, 작업에 맞춘 패널 예시
  *   start --panel 도구:모델[:effort[:관점]],… [--role 역할] [--rounds N] [--topic 라벨]   작업 지시서는 stdin (또는 --task-file)
- *        패널 2~4개. 도구 = codex | claude. 관점 = 보안 · 성능 · 반대 역할 같은 맡을 시각(선택). 역할 기본 reviewer (설계는 architect, 요구는 analyst)
- *        rounds = 최대 회차 (기본 3, 2~4): 1차 따로 보기 → 2차 서로 판정 → 3차부터 갈린 주장만
+ *        패널 2~4개. 도구 = codex | claude | agy(Antigravity CLI, 모델을 비우면 계정 기본 · 읽기 전용 · 실행 확인 전). 관점 = 보안 · 성능 · 반대 역할 같은 맡을 시각(선택). 역할 기본 reviewer (설계는 architect, 요구는 analyst)
+ *        rounds = 최대 회차 (리뷰 기본 2 = 따로 보기 + 반박 한 차례, 그 밖 3, 2~4): 1차 따로 보기 → 2차 서로 판정 → 3차부터 갈린 주장만
  *        → 토론 id 를 출력하고 바로 끝난다. 패널이 이 PC 에 없으면 시작하지 않는다 (같은 회사 모델로 몰래 바꾸지 않는다)
  *   wait <id> [--timeout 초(기본 900)]    끝날 때까지 기다려 결과(합의 · 갈림 · 기각 · 한 모델만 · 빠진 모델)를 보여 준다
  *   wait <id> --round [--timeout 초(기본 540)]   (리더 중계용) 회차가 끝날 때마다 돌아와 그 회차의 주장 · 판정을 보여 준다. 끝났으면 결과까지
@@ -38,6 +38,7 @@ const DELEGATE = path.join(__dirname, 'delegate.js');
 if (DIR) fs.mkdirSync(DIR, { recursive: true });
 
 const LETTERS = ['A', 'B', 'C', 'D'];
+const AGY_DEFAULT = '기본'; // agy(Antigravity CLI) 모델을 비우면 계정 기본 모델 (--model 안 넘김). 이 킷에서 실행 확인 전
 const LEVELS = ['블로커', '권장', '참고'];
 const STANCES = { 동의: 'agree', 반대: 'oppose', 보류: 'hold' };
 
@@ -64,6 +65,9 @@ function usable() {
   try { plans = kit.detectPlans(cat); } catch { /* 모름 */ }
   const retired = (cat.retired || []).map((r) => ({ tool: r.tool, re: new RegExp(r.match) }));
   const out = [];
+  // 세 번째 회사: Antigravity CLI (Gemini CLI 후속). 모델 목록 · 점수는 카탈로그에 없어 계정 기본 모델 하나로 (실행 확인 전)
+  const agy = findCli('agy');
+  out.push({ tool: 'agy', id: AGY_DEFAULT, label: 'Gemini (Antigravity 계정 기본 모델)', hint: '이 킷에서 실행 확인 전 · 읽기 전용만', strengths: {}, price: '', ok: !!agy, why: agy ? '' : 'agy(Antigravity CLI)가 설치돼 있지 않음' });
   for (const tool of ['claude', 'codex']) {
     const cli = findCli(tool);
     const allowed = (access.vendors || []).includes(tool);
@@ -84,7 +88,9 @@ function suggest(list, task, leader) {
   const ok = list.filter((m) => m.ok && score(m) > 0).sort((a, b) => score(b) - score(a));
   const other = ok.filter((m) => m.tool !== (leader || 'claude'));
   const same = ok.filter((m) => m.tool === (leader || 'claude'));
-  const pick = [other[0], same[0], other[1] || same[1]].filter(Boolean);
+  // 세 회사가 되면 각 회사 1위 (agy 는 점수가 없어 따로 넣는다)
+  const agy = list.find((m) => m.tool === 'agy' && m.ok);
+  const pick = agy && other[0] && same[0] && other[0].tool !== 'agy' ? [other[0], same[0], agy] : [other[0], same[0], other[1] || same[1]].filter(Boolean);
   return [...new Map(pick.map((m) => [`${m.tool}:${m.id}`, m])).values()].slice(0, 3);
 }
 
@@ -94,12 +100,12 @@ function models() {
   const { list, plans, cat } = usable();
   const f = TASK_FIELDS[task] || TASK_FIELDS.code;
   console.log(`이 PC 에서 쓸 수 있는 모델 (작업: ${task} · 강점 점수 = LiveBench ${f.join(' + ')}${leader ? ` · 지금 세션: ${leader === 'claude' ? 'Claude Code' : 'Codex'}` : ''})`);
-  for (const tool of ['claude', 'codex']) {
+  for (const tool of ['claude', 'codex', 'agy']) {
     const rows = list.filter((m) => m.tool === tool);
     if (!rows.length) continue;
     const pl = plans[tool] && plans[tool].id ? ((cat.plans || {})[tool] || []).find((x) => x.id === plans[tool].id) : null;
     const plan = pl ? ` · 요금제 ${pl.label}` : '';
-    console.log(`\n${tool === 'claude' ? 'Claude (도구 claude)' : 'GPT (도구 codex)'}${plan}`);
+    console.log(`\n${tool === 'claude' ? 'Claude (도구 claude)' : tool === 'codex' ? 'GPT (도구 codex)' : 'Gemini (도구 agy, Antigravity CLI · 이 킷에서 실행 확인 전)'}${plan}`);
     for (const m of rows) {
       const sc = f.map((k) => (m.strengths[k] != null ? `${k} ${m.strengths[k]}` : '')).filter(Boolean).join(' · ') || '독립 점수 없음';
       console.log(`  ${m.ok ? '✔' : '✖'} ${tool}:${m.id}  ${m.label} · ${m.hint}${m.price ? ` · API ${m.price}` : ''} · ${sc}${m.ok ? '' : ` (${m.why})`}`);
@@ -202,8 +208,8 @@ function roundN(task, claims, n) {
 function parsePanel(s) {
   const list = String(s || '').split(',').map((x) => x.trim()).filter(Boolean).map((x) => {
     const [tool, model, effort, ...view] = x.split(':');
-    if (!['codex', 'claude'].includes(tool) || !model) throw new Error(`패널 형식: 도구:모델[:effort[:관점]] (도구 = codex | claude). 받은 값: ${x}`);
-    return { tool, model, effort: effort || null, view: view.join(':') || null };
+    if (!['codex', 'claude', 'agy'].includes(tool) || (!model && tool !== 'agy')) throw new Error(`패널 형식: 도구:모델[:effort[:관점]] (도구 = codex | claude | agy, agy 는 모델을 비우면 계정 기본). 받은 값: ${x}`);
+    return { tool, model: model || AGY_DEFAULT, effort: effort || null, view: view.join(':') || null };
   });
   if (list.length < 2 || list.length > 4) throw new Error('패널은 2~4개입니다');
   return list;
@@ -270,7 +276,9 @@ function formatEvent(ev, meta) {
 function start() {
   const panel = parsePanel(opt('panel'));
   const role = opt('role', 'reviewer');
-  const rounds = Math.min(4, Math.max(2, Number(opt('rounds', 3)) || 3));
+  // 리뷰는 반박 한 차례가 가장 정확하다 (1 → 2 → 3차례: 정밀도 96 → 87 → 81, arXiv 2505.10961). 그 밖은 3
+  const defRounds = REVIEW_ROLE.test(role) ? 2 : 3;
+  const rounds = Math.min(4, Math.max(2, Number(opt('rounds', defRounds)) || defRounds));
   const task = readTask();
   if (!task.trim()) throw new Error('작업 지시서가 비었습니다. stdin 이나 --task-file 로 주세요');
   // Codex 샌드박스 안이면 회차마다 부르는 위임이 모두 네트워크에서 막힌다: 시작 전에 멈춰 샌드박스 밖 실행 승인을 받게 한다
@@ -286,7 +294,8 @@ function start() {
   const members = panel.map((p, i) => ({ ...p, who: letters[i] })).sort((a, b) => a.who.localeCompare(b.who));
   const id = `${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)}-debate-${process.pid}`;
   const meta = { id, role, rounds, topic: opt('topic') || '', members, startedAt: Date.now() };
-  const warn = vendors.size < 2 ? '⚠ 패널이 모두 같은 회사 모델입니다. 같은 회사 모델끼리는 의견이 비슷해 다수결로 끝나기 쉽습니다 (가능하면 다른 회사 모델을 넣는다)' : '';
+  const warn = vendors.size < 2 ? '⚠ 패널이 모두 같은 회사 모델입니다. 같은 회사 모델끼리는 의견이 비슷해 다수결로 끝나기 쉽습니다 (가능하면 다른 회사 모델을 넣는다)'
+    : vendors.size === 2 && REVIEW_ROLE.test(role) && !findCli('agy') ? 'ℹ 다른 회사 2개로 진행합니다 (세 번째 회사 agy 가 이 PC 에 없음)' : '';
   if (has('dry-run')) {
     console.log(JSON.stringify({ ...meta, warn: warn || undefined, round1: `${round1(task, members[0], members.length).slice(-600)}` }, null, 2));
     return;
@@ -308,7 +317,7 @@ function start() {
 function delegateStart(id, m, text, n) {
   const f = path.join(DIR, id, `round-${n}-${m.who}.task.md`);
   fs.writeFileSync(f, text);
-  const r = spawnSync(process.execPath, [DELEGATE, 'start', '--to', m.tool, '--role', readJson(id, 'meta.json').role, '--mode', 'read', '--model', m.model,
+  const r = spawnSync(process.execPath, [DELEGATE, 'start', '--to', m.tool, '--role', readJson(id, 'meta.json').role, '--mode', 'read', ...(m.model && m.model !== AGY_DEFAULT ? ['--model', m.model] : []),
     ...(m.effort ? ['--effort', m.effort] : []), '--group', id, '--task-file', f], { cwd: ROOT, encoding: 'utf8' });
   const job = (r.stdout.match(/작업 id: (\S+)/) || [])[1];
   return job ? { job } : { error: (r.stdout + r.stderr).trim().split('\n').slice(-2).join(' ') || `종료 코드 ${r.status}` };

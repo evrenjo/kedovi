@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="kedovi docs">
+<title>시험 케이스 · kedovi 문서</title>
+<script>try { var t = localStorage.getItem('kedovi-docs-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<link rel="stylesheet" href="../assets/site.css?v=7eee3d98">
+<link rel="icon" href="data:,">
+</head>
+<body data-root="../">
+<div id="ds-app">
+<header>
+  <div class="left"><button class="menu-btn" id="menu" type="button" aria-label="메뉴" aria-expanded="false" aria-controls="side-nav"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg></button><a class="brand" href="../index.html"><span class="logo">ai</span>kedovi 문서</a></div>
+  <nav class="tabs" aria-label="상단 메뉴"><a class="tab" href="../index.html">시작</a><a class="tab on" href="workflow.html" aria-current="true">쓰는 법</a><a class="tab" href="workspace.html">설정 · 참고</a><a class="tab" href="packs.html">팩</a><a class="tab" href="kit-dev.html">킷 개발</a></nav>
+  <div class="tools"><span>v0.116.0</span><button id="search-btn" class="search-btn" type="button" title="검색 (⌘K)" aria-label="검색"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><kbd>⌘K</kbd></button><button id="ink" type="button" title="펜 필기 (끝내기: Esc)" aria-label="펜 필기" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 21h8"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg></button><button id="print" type="button" title="인쇄 (이 문서 · 전체 문서)" aria-label="인쇄" aria-haspopup="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg></button><button id="theme" type="button" title="테마" aria-label="테마"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 18a6 6 0 0 0 0-12v12z"/></svg></button></div>
+</header>
+<div class="layout">
+  <nav class="side" id="side-nav" data-page="docs/test-cases.html"><noscript><a class="nav-link" href="../index.html">문서 목록</a></noscript></nav><div class="nav-backdrop" id="nav-backdrop"></div>
+  <main id="main"><article class="page">
+<div class="page-head"><div><div class="crumb">쓰는 법</div><h1>시험 케이스</h1></div><a class="src" href="https://github.com/evrenjo/kedovi/blob/main/docs/test-cases.md" title="원본 md">원본 test-cases.md</a></div>
+<div class="ds-body">
+
+<p>시험 대상(기능 · API · 화면)마다 케이스를 쓰고, 케이스를 자동 시험과 이어 판정을 센다. 시험 수가 많아도 대상과 잇는 표가 없으면 구멍을 셀 수 없다. 코드에 기획 ID 를 달 수 없는 프로젝트도 대응표 · 자동 근거로 잇는다.</p>
+<p>채팅에서 &quot;시험 구멍 어디야&quot; · &quot;케이스 없는 기능 알려줘&quot; · &quot;추적표 만들어줘&quot; 라고 하면 에이전트가 <code>kedovi cases</code> 로 답한다.</p>
+<h2 id="흐름">흐름<a class="anchor" href="#흐름" aria-label="이 절 주소">#</a></h2>
+<div class="diagram"><div class="diagram-tools"><button class="mm-zoom" type="button" title="크게 보기">확대</button><button class="mm-open" type="button" title="새 창에서 보기">새 창</button></div><pre class="mermaid">flowchart LR
+  T[&quot;대상&lt;br/&gt;기능 · API · 화면 ID&quot;] --&gt; K[&quot;케이스&lt;br/&gt;docs-site/테스트/케이스/&quot;]
+  V[&quot;관점표&lt;br/&gt;관점 × 대상 종류&quot;] --&gt; K
+  K --&gt; L{&quot;시험과 잇기&quot;}
+  L --&gt;|&quot;코드 표시&quot;| A[&quot;시험 코드의 케이스 ID&quot;]
+  L --&gt;|&quot;대응표&quot;| M[&quot;대응표.md&quot;]
+  L --&gt;|&quot;자동 근거&quot;| X[&quot;API 경로 · 작업 번호 · 화면 품질 점검&quot;]
+  A --&gt; R[&quot;판정&lt;br/&gt;JUnit 보고서&quot;]
+  M --&gt; R
+  X --&gt; R
+  R --&gt; S[&quot;kedovi cases · 추적표&lt;br/&gt;사이트 「시험 케이스」&quot;]</pre></div>
+<h2 id="문서-자리">문서 자리<a class="anchor" href="#문서-자리" aria-label="이 절 주소">#</a></h2>
+<p>새 워크스페이스와 <code>kedovi upgrade</code> 한 워크스페이스의 <code>docs-site/테스트/</code> 에 틀이 생긴다 (있는 파일은 건드리지 않는다).</p>
+<div class="table"><table><thead><tr><th>문서</th><th>내용</th></tr></thead><tbody><tr><td>안내 (README)</td><td>케이스 쓰는 법 · 판정 · 시험과 잇는 법</td></tr><tr><td>관점표</td><td>관점 × 대상 종류. 칸마다 필수 · 권장 · 해당 없음(이유). 분야(게임 · 장치 · IoT)는 <code>관점표-&lt;분야&gt;.md</code> 로 줄을 더한다</td></tr><tr><td>케이스/</td><td>대상별 케이스 문서. 틀은 <code>케이스/_template.md</code></td></tr><tr><td>대응표</td><td>코드에 케이스 ID 를 달 수 없을 때 「케이스 | 시험」</td></tr><tr><td>추적표</td><td><code>kedovi cases md</code> 로 만든다 (손으로 고치지 않는다)</td></tr></tbody></table></div>
+<h2 id="케이스-한-건">케이스 한 건<a class="anchor" href="#케이스-한-건" aria-label="이 절 주소">#</a></h2>
+<div class="table"><table><thead><tr><th>칸</th><th>쓰는 것</th></tr></thead><tbody><tr><td>ID</td><td>머리말 <code>TC</code> (<code>vars.cases.ids</code>). 한 번 정하면 바꾸지 않고, 지운 번호는 다시 쓰지 않는다. 이미 밖에 쓴 번호가 있으면 이어 쓴다</td></tr><tr><td>케이스</td><td>목적 하나</td></tr><tr><td>근거</td><td>대상 ID · 작업 번호(<code>#123</code>) · API 경로(<code>POST /api/orders</code>) · 규격 장</td></tr><tr><td>관점</td><td>관점표의 관점</td></tr><tr><td>기대</td><td>관찰할 수 있게 (응답 코드 · 화면 글자 · 저장된 행), 값은 구체적으로</td></tr><tr><td>우선 · 층</td><td>층 = 단위 · DB · 서버 통합 · E2E · 실제 스택 · 규격 대조 · 수동. 가장 싼 층에서 한 번만 증명한다</td></tr><tr><td>판정</td><td>수동 케이스와 「해당 없음(이유)」 만 적는다. 나머지는 시험 결과로 센다</td></tr></tbody></table></div>
+<p>기본 관점 10개: 정상 · 입력 검증 · 권한 · 중복 제출 · 빈 상태 · 대량 · 세션 · 동시 수정 · DB 전환 중 · 외부 장애.</p>
+<blockquote><p class="q-src">근거: ISTQB CTFL 실라버스 4.0(대상 쪼개기 · 동등 분할 · 경계값 · 결정 표 · 상태 전이 · 오류 추정), ISO/IEC/IEEE 29119-3(케이스 명세 · 추적표, ID 고정), 시험 피라미드(싼 층에서 많이), NIST SP 800-142(두 요인 조합)</p></blockquote>
+<h2 id="시험-연결">시험 연결<a class="anchor" href="#시험-연결" aria-label="이 절 주소">#</a></h2>
+<p><code>vars.cases.link</code> 로 고른다 (기본 셋 다).</p>
+<div class="table"><table><thead><tr><th>방법</th><th>잇는 것</th></tr></thead><tbody><tr><td>코드 표시 (spec)</td><td>시험 코드의 주석 · 이름 · 태그에 케이스 ID. 그 줄이 속한 시험 이름까지 찾는다</td></tr><tr><td>대응표 (map)</td><td><code>대응표.md</code> 또는 케이스 표의 「시험」 칸. <code>&lt;repo&gt;/&lt;파일&gt;::&lt;이름&gt;</code> · <code>&lt;클래스&gt;#&lt;메서드&gt;</code></td></tr><tr><td>자동 근거 (auto)</td><td>근거의 API 경로를 부르는 시험 파일 · 근거의 작업 번호가 든 커밋이 고친 시험 파일 · 화면 케이스는 화면 품질 점검 결과</td></tr></tbody></table></div>
+<p>코드에 기획 ID 를 넣지 않는 프로젝트는 <code>vars.cases.link</code> 를 <code>map,auto</code> 로 둔다.</p>
+<h2 id="판정">판정<a class="anchor" href="#판정" aria-label="이 절 주소">#</a></h2>
+<div class="table"><table><thead><tr><th>판정</th><th>뜻</th></tr></thead><tbody><tr><td>통과</td><td>이은 시험이 모두 통과 (또는 화면 품질 점검 필수 모두 통과 · 자동 측정)</td></tr><tr><td>실패</td><td>이은 시험 하나라도 실패</td></tr><tr><td>미실행</td><td>시험 없음 · 건너뜀 · 결과 없음</td></tr><tr><td>해당 없음</td><td>판정 칸에 이유와 함께</td></tr></tbody></table></div>
+<p>시험 결과는 코드 repo 의 JUnit XML 보고서(Gradle · Maven · pytest <code>--junitxml</code> · Jest · Vitest · Playwright)에서 읽는다. 작업 보고의 검증표도 같은 네 말을 쓴다.</p>
+<h2 id="명령">명령<a class="anchor" href="#명령" aria-label="이 절 주소">#</a></h2>
+<div class="table"><table><thead><tr><th>명령</th><th>하는 일</th></tr></thead><tbody><tr><td><code>kedovi cases</code></td><td>판정 수 · 케이스 없는 대상 · 필수 관점 구멍 · 시험과 잇지 못한 케이스 · 실패 · 기획에 없는 근거 ID. <code>--strict</code> 면 구멍이 있을 때 실패</td></tr><tr><td><code>kedovi cases md</code></td><td>추적표 (대상 → 케이스 → 시험 → 판정)</td></tr><tr><td><code>kedovi cases list [--verdict 실패]</code></td><td>케이스 목록</td></tr><tr><td><code>kedovi cases new</code></td><td>바뀐 대상(커밋 안 한 것 · push 안 한 것) 중 케이스 없는 것</td></tr></tbody></table></div>
+<ul><li><strong>커밋 전 알림</strong>: 케이스 문서가 하나라도 있으면, Claude Code 가 커밋하기 전에 케이스 없는 바뀐 대상을 알린다. 막지 않는다 (끄기: <code>vars.cases.onCommit</code> 을 <code>off</code>).</li><li><strong>문서 사이트</strong>: 「테스트 › 시험 케이스」 에 판정 수 · 구멍 · 대상별 빠진 필수 관점 · 케이스 목록(판정으로 거르기)이 보인다. 판정은 사이트를 만들 때의 시험 결과다.</li></ul>
+</div>
+</article>
+  <div class="pager"><a class="prev" href="ops-verify.html"><small>이전 · 쓰는 법</small>운영 검증</a><a class="next" href="team-models.html"><small>다음 · 쓰는 법</small>팀 에이전트와 모델</a></div></main>
+  <aside class="toc"><div class="toc-title">이 페이지</div><div id="toc"><a class="l2" href="#흐름" data-id="흐름">흐름</a><a class="l2" href="#문서-자리" data-id="문서-자리">문서 자리</a><a class="l2" href="#케이스-한-건" data-id="케이스-한-건">케이스 한 건</a><a class="l2" href="#시험-연결" data-id="시험-연결">시험 연결</a><a class="l2" href="#판정" data-id="판정">판정</a><a class="l2" href="#명령" data-id="명령">명령</a></div></aside>
+</div>
+</div>
+<script type="application/json" id="ds-page">{"page":"docs/test-cases.html","kind":"doc","title":"시험 케이스","head":"시험 케이스 · kedovi 문서","crumb":"쓰는 법","status":"","h1":"시험 케이스","lead":"","src":{"href":"https://github.com/evrenjo/kedovi/blob/main/docs/test-cases.md","name":"test-cases.md"},"toc":[{"lvl":2,"sid":"흐름","text":"흐름"},{"lvl":2,"sid":"문서-자리","text":"문서 자리"},{"lvl":2,"sid":"케이스-한-건","text":"케이스 한 건"},{"lvl":2,"sid":"시험-연결","text":"시험 연결"},{"lvl":2,"sid":"판정","text":"판정"},{"lvl":2,"sid":"명령","text":"명령"}],"prev":{"p":"docs/ops-verify.html","t":"운영 검증","g":"쓰는 법"},"next":{"p":"docs/team-models.html","t":"팀 에이전트와 모델","g":"쓰는 법"},"site":{"title":"kedovi 문서","logo":"ai","version":"v0.116.0","ink":true}}</script>
+<script src="../assets/search.js?v=8ac39f83"></script>
+<script src="../assets/nav.js?v=764384f0"></script>
+<script src="../assets/vendor.js?v=93bbd73f"></script>
+<script src="../assets/site.js?v=e4563158"></script>
+</body>
+</html>

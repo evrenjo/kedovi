@@ -496,7 +496,7 @@ function build(input, opts = {}) {
   for (const g of groups) for (const d of g.docs) { d.groupName = g.group; flat.push(d); }
   const virt = cfg.project ? VIRTUAL.map((v) => (v.view === 'dashboard' && docs.some((d) => d.page === 'index.html') ? { ...v, page: '_/dashboard.html' } : v)) : [];
   const navG = navData(groups, virt);
-  const firstLeaf = (items) => { for (const x of items) { if (x.hide) continue; if (x.items) { const f = firstLeaf(x.items); if (f) return f; } else return x.p; } return null; };
+  const firstLeaf = (items) => { for (const x of items) { if (x.hide || x.local) continue; if (x.items) { const f = firstLeaf(x.items); if (f) return f; } else return x.p; } return null; };
   const tabs = navG.map((g) => ({ t: g.group, l: g.label || g.group, p: firstLeaf(g.items) })).filter((x) => x.p);
   const env0 = { tabs, home: virt.length ? virt[0].page : 'index.html', docs, where, mdPages, opts, prefixRe, warnings, files, titleWords, docNames, groups, flat, splitPages, spa: new Set(), texts: [] };
   for (const d of docs) {
@@ -613,7 +613,8 @@ function commonWords(titles) {
 /**
  * 프로젝트 사이트(docs-site.json "project": true)의 가상 화면: 문서가 아니라 빌드 DB(assets/site-db.json)로 앱이 그리는 쪽.
  * 쪽 파일은 빈 틀(쪽 정보 view)만 만들고 주소 뒤 ?id= 로 대상을 고른다 (_/table.html?id=orders). tab = 상단 탭(docs-site.json 묶음 이름),
- * at: 'head' = 탭 메뉴 맨 위, sec = 메뉴 안 소제목, hidden = 메뉴에 안 보이는 하위 화면(탭 표시용). tab '나' 는 상단 탭이 아니라 머리 줄 이름 단추
+ * at: 'head' = 탭 메뉴 맨 위, sec = 메뉴 안 소제목, hidden = 메뉴에 안 보이는 하위 화면(탭 표시용). tab '나' 는 상단 탭이 아니라 머리 줄 이름 단추.
+ * local = 이 PC 서버(kedovi docs serve)가 그 자료를 줄 때만 메뉴에 보인다 (traces = 실행 흐름 기록, trace 팩. Pages 에는 자료가 없어 안 보인다)
  */
 const VIRTUAL = [
   { view: 'dashboard', page: 'index.html', t: '대시보드', tab: '개요', at: 'head' },
@@ -629,8 +630,10 @@ const VIRTUAL = [
   { view: 'all-api', page: '_/all/api.html', t: 'API 전체', tab: '설계', sec: '모아보기' },
   { view: 'all-screen', page: '_/all/screen.html', t: '화면 전체', tab: '설계', sec: '모아보기' },
   { view: 'tests', page: '_/tests.html', t: '시나리오', tab: '테스트' },
+  { view: 'cases', page: '_/cases.html', t: '시험 케이스', tab: '테스트' },
   { view: 'trace', page: '_/trace.html', t: '추적표', tab: '테스트' },
   { view: 'quality', page: '_/quality.html', t: '화면 품질', tab: '테스트' },
+  { view: 'debug', page: '_/debug.html', t: '디버깅 기록', tab: '테스트', local: 'traces' },
   { view: 'gantt', page: '_/gantt.html', t: '간트', tab: '일정' },
   { view: 'milestones', page: '_/milestones.html', t: '마일스톤', tab: '일정' },
   { view: 'workitems', page: '_/workitems.html', t: '작업 항목', tab: '일정' },
@@ -751,7 +754,7 @@ function navData(groups, virt) {
   return groups.map((g) => {
     const docsItems = g.tree ? tree(g) : g.docs.map(item);
     const vs = (virt || []).filter((v) => v.tab === g.group);
-    const vi = (v) => ({ p: v.page, t: v.t, v: v.view, ...(v.hidden ? { hide: 1 } : {}) });
+    const vi = (v) => ({ p: v.page, t: v.t, v: v.view, ...(v.hidden ? { hide: 1 } : {}), ...(v.local ? { local: v.local } : {}) });
     const head = vs.filter((v) => v.at === 'head').map(vi);
     const tail = vs.filter((v) => !v.at && !v.sec).map(vi);
     const secs = [...new Set(vs.filter((v) => v.sec).map((v) => v.sec))].map((sec) => ({ k: `${g.group}/${sec}`, sec, items: vs.filter((v) => v.sec === sec).map(vi) }));
