@@ -6,8 +6,9 @@
  *   step --unit <단위> --end 완료|막힘|결정 필요 [--done …]                              최종 보고 때 닫는다
  *   board [--all] [--json]                                                                 단위마다 단계 · 끝난 것 · 다음 · 예상 종료 · 갱신 (닫힌 지 2시간 넘은 것은 --all 때만)
  * 저절로 닫힘: 리더가 끝난 뒤 10분 넘게 소식 없음 · 보고 주기 4배(최소 2시간) 넘게 소식 없음. 그 뒤 같은 단위에 step 하면 이어서 연다
- * 예상 종료 = 실측: 지금 단계의 남은 몫 + 남은 단계(--left)마다 실측 시간(단계 종류별 최근 기록 · 무거운 시험 기록)의 범위(25~75%). 지난 예상과 실제의 비율(중앙값)로 고친다.
- *   단계 종류: 계획 · 구현 · 검증 · 빌드 · E2E · 리뷰 · 머지 · 배포 (단계 이름에서 알아봄). 기록이 없는 단계만 리더의 --eta 를 쓴다
+ * 예상 종료 = 실측: 지금 단계의 남은 몫 + 남은 단계(--left)마다 실측 시간(단계 종류별 최근 기록 · 무거운 시험 기록). 단계를 적을 때마다 다시 계산한다.
+ *   배율 = 이 작업이 끝낸 단계의 실제 ÷ 실측(작업 속도)을 지난 예상 대비 실제 비율과 끝낸 양만큼 섞음. 범위는 진행할수록 좁아진다 (estimate 주석)
+ *   단계 종류: 계획 · 구현 · 검증 · 빌드 · E2E · 리뷰 · 머지 · 배포 (단계 이름에서 알아봄). 기록이 없는 단계는 대신 세고(마무리 5분 · 전체 실측) 리더의 --eta 도 함께 보인다
  * 실측 기록 = .agents/status/_stats.json (단계가 바뀔 때 앞 단계 시간 · 끝날 때 예상과 실제 비율)
  * 기록 = 워크스페이스의 .agents/status/<단위>.json (gitignore). 메인의 요청 시작 훅(lead-progress.js)도 이 파일을 읽어 진행 중인 단위를 한 줄씩 넣는다
  */
@@ -83,34 +84,78 @@ function factor(st = readStats()) {
   return r.length >= 3 ? Math.min(2, Math.max(0.5, q(r, 0.5))) : 1;
 }
 const leftOf = (u) => String(u.left || '').split(/[,，·>→]+/).map((x) => x.trim()).filter(Boolean);
+/** 기록이 없는 마무리 단계(보고 · 확인 · 재실행 등)의 기본 시간: 0분으로 세면 예상이 너무 빠듯해진다 */
+const WRAP = /보고|확인|재실행|다시\s*돌|반영|wrap|report|check/i;
+const WRAP_MS = { lo: 2 * 60000, mid: 5 * 60000, hi: 10 * 60000 };
+/** 모든 단계 기록의 범위 (기록 없는 단계를 대신 셀 때) */
+function overall(st) {
+  const xs = Object.values(st.stages || {}).flat().filter((x) => x > 0).sort((a, b) => a - b);
+  return xs.length >= 3 ? { lo: q(xs, 0.25), mid: q(xs, 0.5), hi: q(xs, 0.75), n: xs.length } : null;
+}
 /**
- * 실측 예상 종료: { lo, mid, hi (시각 ms), unknown: [기록 없는 단계], factor }. 실측이 하나도 없으면 null.
- * 지금 단계 = 실측 - 이 단계에서 지난 시간 (이미 넘었으면 0), 남은 단계 = 실측 범위의 합
+ * 이 작업의 속도: 끝낸 단계의 실제 시간 ÷ 같은 종류 실측 중앙값 (0.3~3 으로 묶음).
+ * 끝낸 단계의 실측 합(기대량)이 클수록 많이 믿는다 (20분이면 반, 60분이면 3/4).
+ * 반환 { pace, weight } 또는 null (끝낸 단계가 없거나 실측이 없을 때)
+ */
+function pace(u, st) {
+  let expect = 0;
+  let actual = 0;
+  for (const s of u.steps || []) {
+    const m = measured(s.kind, st);
+    if (!m || !(s.ms > 0)) continue;
+    expect += m.mid;
+    actual += s.ms;
+  }
+  if (expect <= 0) return null;
+  return { pace: Math.min(3, Math.max(0.3, actual / expect)), weight: expect / (expect + 20 * 60000) };
+}
+/**
+ * 실측 예상 종료: { lo, mid, hi (시각 ms), unknown: [기록 없는 단계], factor, pace }. 실측이 하나도 없으면 null.
+ * 1. 단계마다 실측 범위(25 · 50 · 75%), 기록이 없으면 마무리 단계 기본값이나 전체 단계 실측으로 대신 센다
+ * 2. 배율 = 이 작업의 속도(끝낸 단계의 실제 ÷ 실측)와 지난 작업들의 예상 대비 실제 비율을, 끝낸 양만큼 섞는다. 진행할수록 이 작업 속도를 따른다
+ * 3. 지금 단계 = 배율을 곱한 실측 - 이 단계에서 지난 시간. 이미 넘었으면 지난 시간의 30% 쯤 더 걸린다고 본다 (0분으로 두지 않는다)
+ * 4. 범위 = 단계별 오차를 제곱합으로 합침 (단순히 더하면 너무 넓다). 작업 속도를 많이 알수록 좁힌다
  */
 function estimate(u, now = Date.now(), st = readStats()) {
   if (u.endedAt) return null;
   const parts = [];
   const unknown = [];
-  const cur = measured(stageKind(u.stage), st);
-  const spent = now - (u.stageAt || u.updatedAt || now);
-  if (cur) parts.push({ lo: Math.max(0, cur.lo - spent), mid: Math.max(0, cur.mid - spent), hi: Math.max(0, cur.hi - spent) });
-  else if (u.stage) unknown.push(u.stage);
+  const all = overall(st);
+  const guess = (name) => (WRAP.test(name) ? WRAP_MS : all);
+  let known = 0;
+  const cur = u.stage ? measured(stageKind(u.stage), st) : null;
+  if (u.stage && !cur) unknown.push(u.stage);
   for (const name of leftOf(u)) {
     const m = measured(stageKind(name), st);
-    if (m) parts.push(m); else unknown.push(name);
+    if (m) { parts.push(m); known++; } else { unknown.push(name); const g = guess(name); if (g) parts.push(g); }
   }
-  if (!parts.length) return null;
-  const f = factor(st);
-  const sum = (k) => parts.reduce((a, x) => a + x[k], 0) * f;
-  return { lo: now + sum('lo'), mid: now + sum('mid'), hi: now + sum('hi'), unknown, factor: f };
+  if (!cur && !known) return null;
+  const g = factor(st);
+  const p = pace(u, st);
+  const w = p ? p.weight : 0;
+  const f = p ? w * p.pace + (1 - w) * g : g;
+  const scaled = parts.map((x) => ({ lo: x.lo * f, mid: x.mid * f, hi: x.hi * f }));
+  const c = cur || (u.stage ? guess(u.stage) : null);
+  if (c) {
+    const spent = Math.max(0, now - (u.stepAt || u.stageAt || u.updatedAt || now));
+    const e = { lo: c.lo * f, mid: c.mid * f, hi: c.hi * f };
+    if (spent < e.mid) scaled.push({ lo: Math.max(0, e.lo - spent), mid: e.mid - spent, hi: e.hi - spent });
+    else { const r = Math.min(0.3 * spent, e.hi); scaled.push({ lo: r * 0.3, mid: r, hi: Math.max(r * 2, Math.min(0.6 * spent, 2 * e.hi)) }); }
+  }
+  const mid = scaled.reduce((a, x) => a + x.mid, 0);
+  const shrink = 1 - 0.5 * w;
+  const down = Math.sqrt(scaled.reduce((a, x) => a + (x.mid - x.lo) ** 2, 0)) * shrink;
+  const up = Math.sqrt(scaled.reduce((a, x) => a + (x.hi - x.mid) ** 2, 0)) * shrink;
+  return { lo: now + Math.max(0, mid - down), mid: now + mid, hi: now + mid + up, unknown, factor: f, pace: p ? p.pace : null };
 }
-/** 예상 종료 글 (실측 범위 · 기록 없는 단계 · 리더 값) */
+/** 예상 종료 글: 「18:20쯤 (18:10~18:40, 실측 · 이 작업 속도 ×1.3)」 */
 function etaText(u, now = Date.now()) {
   if (u.endedAt) return '';
   const e = estimate(u, now);
   if (!e) return u.eta ? `${u.eta} (리더)` : '';
-  const range = clock(e.lo) === clock(e.hi) ? clock(e.mid) : `${clock(e.lo)}~${clock(e.hi)}`;
-  return `${range} (실측${e.unknown.length ? `, 기록 없음: ${e.unknown.join(' · ')}${u.eta ? ` · 리더 ${u.eta}` : ''}` : ''})`;
+  const range = clock(e.lo) === clock(e.hi) ? '' : `${clock(e.lo)}~${clock(e.hi)}, `;
+  const sp = e.pace && Math.abs(e.pace - 1) >= 0.1 ? ` · 이 작업 속도 ×${e.pace.toFixed(1)}` : '';
+  return `${clock(e.mid)}쯤 (${range}실측${sp}${e.unknown.length ? ` · 기록 없음: ${e.unknown.join(' · ')}${u.eta ? ` · 리더 ${u.eta}` : ''}` : ''})`;
 }
 
 /** 진행판 항목 (닫힌 지 2시간 넘은 것은 all 일 때만). 저절로 닫을 단위는 닫아 기록한다 */
@@ -173,9 +218,14 @@ function cmdStep() {
   const now = Date.now();
   u = { unit, startedAt: u.startedAt || now, history: u.history || [], ...u, updatedAt: now };
   const st = readStats();
-  // 단계가 바뀌거나 끝나면 앞 단계의 실제 시간을 기록한다 (다음 예상의 실측)
-  if (u.stage && u.stageAt && ((stage && stageKind(stage) !== stageKind(u.stage)) || end)) addStage(st, stageKind(u.stage), now - u.stageAt);
-  if (stage && (!u.stage || stageKind(stage) !== stageKind(u.stage) || !u.stageAt)) u.stageAt = now;
+  // 단계 글이 바뀌거나 끝나면 앞 단계의 실제 시간을 기록한다 (다음 예상의 실측 · 이 작업의 속도)
+  const from = u.stepAt || u.stageAt;
+  if (u.stage && from && ((stage && stage !== u.stage) || end)) {
+    const ms = now - from;
+    addStage(st, stageKind(u.stage), ms);
+    if (ms >= 30000) u.steps = [...(u.steps || []), { kind: stageKind(u.stage), ms }].slice(-30);
+  }
+  if (stage && (stage !== u.stage || !from)) { u.stepAt = now; u.stageAt = now; }
   if (stage) u.stage = stage;
   for (const k of ['done', 'next', 'left']) if (opt(k) !== undefined) u[k] = opt(k);
   if (eta) u.eta = eta;
@@ -224,4 +274,4 @@ if (require.main === module) {
   process.exit(c ? 2 : 0);
 }
 
-module.exports = { units, line, reportMinutes, staleEnd, markStopped, slug, stageKind, measured, estimate, etaText, factor, readStats };
+module.exports = { units, line, reportMinutes, staleEnd, markStopped, slug, stageKind, measured, estimate, etaText, factor, pace, readStats };

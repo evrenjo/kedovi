@@ -1549,18 +1549,24 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
   const unk = B.estimate({ ...u, left: '보안 점검' }, now);
   const partial = !!unk && unk.unknown.includes('보안 점검') && /기록 없음: 보안 점검 · 리더 19:30/.test(B.etaText({ ...u, left: '보안 점검', eta: '19:30' }, now));
   const none = B.etaText({ unit: 'x', stage: '알 수 없는 일', updatedAt: now, eta: '21:00' }, now) === '21:00 (리더)';
+  // 진행할수록 이 작업 속도로 다시 계산: 끝낸 단계가 실측보다 빠르면 앞당기고 범위를 좁힌다. 넘긴 단계 · 마무리 단계는 0분으로 세지 않는다
+  const fast = B.estimate({ ...u, steps: [{ kind: '구현', ms: 15 * M }, { kind: '구현', ms: 15 * M }] }, now);
+  const paced = !!fast && fast.mid < e.mid && (fast.hi - fast.lo) < (e.hi - e.lo) && fast.pace === 0.5 && /이 작업 속도 ×0\.5/.test(B.etaText({ ...u, steps: [{ kind: '구현', ms: 15 * M }, { kind: '구현', ms: 15 * M }] }, now));
+  const over = B.estimate({ unit: 'o', stage: '구현', stepAt: now - 90 * M, updatedAt: now }, now);
+  const wrap = B.estimate({ unit: 'o', stage: '리뷰', stepAt: now, updatedAt: now, left: '보고' }, now);
+  const noZero = !!over && over.mid - now >= 10 * M && !!wrap && wrap.mid - now >= 7 * M + 5 * M - 60000;
   // step 이 단계 시간을 기록하고, 끝나면 예상과 실제 비율을 남긴다
   const step = (...a) => spawnSync(process.execPath, [path.join(dir, 'packs', 'core', 'bin', 'lead-board.js'), 'step', ...a], { cwd: dir, encoding: 'utf8' });
   const s1 = step('--unit', 'eta', '--stage', '구현', '--left', '리뷰');
   const uf = path.join(sdir, 'eta.json');
-  const j = JSON.parse(fs.readFileSync(uf, 'utf8')); j.stageAt -= 15 * M; j.pred0 = { ...j.pred0, at: j.pred0.at - 15 * M, mid: j.pred0.at - 15 * M + 30 * M }; fs.writeFileSync(uf, JSON.stringify(j));
+  const j = JSON.parse(fs.readFileSync(uf, 'utf8')); j.stageAt -= 15 * M; j.stepAt -= 15 * M; j.pred0 = { ...j.pred0, at: j.pred0.at - 15 * M, mid: j.pred0.at - 15 * M + 30 * M }; fs.writeFileSync(uf, JSON.stringify(j));
   step('--unit', 'eta', '--stage', '리뷰 1차');
   step('--unit', 'eta', '--end', '완료');
   const st = JSON.parse(fs.readFileSync(path.join(sdir, '_stats.json'), 'utf8'));
-  const learned = /예상 종료 \d\d:\d\d~\d\d:\d\d \(실측\)/.test(s1.stdout) && st.stages.구현.length === 4 && Math.round(st.stages.구현[3] / M) === 15 && st.ratios.length === 1 && st.ratios[0] > 0.4 && st.ratios[0] < 0.6;
+  const learned = /예상 종료 \d\d:\d\d쯤 \(\d\d:\d\d~\d\d:\d\d, 실측\)/.test(s1.stdout) && st.stages.구현.length === 4 && Math.round(st.stages.구현[3] / M) === 15 && st.ratios.length === 1 && st.ratios[0] > 0.4 && st.ratios[0] < 0.6;
   const notUnit = !B.units({ all: true }).some((x) => x.unit === undefined);
-  record('진행판 예상 종료 실측 (단계 종류 · 무거운 시험 기록 · 남은 단계 · 범위 · 비율 보정)', calc && kinds && partial && none && learned && notUnit,
-    `계산 ${calc} (${mid}분) · 단계 종류 ${kinds} · 기록 없는 단계는 리더 값 함께 ${partial} · 실측 없으면 리더 값 ${none} · 단계 시간 · 비율 기록 ${learned} · 통계 파일은 단위 아님 ${notUnit}`);
+  record('진행판 예상 종료 실측 (단계 종류 · 무거운 시험 기록 · 남은 단계 · 범위 · 비율 보정 · 이 작업 속도)', calc && kinds && partial && none && learned && notUnit && paced && noZero,
+    `계산 ${calc} (${mid}분) · 작업 속도로 앞당김 · 범위 좁힘 ${paced} · 넘긴 단계 · 마무리 0분 아님 ${noZero} · 단계 종류 ${kinds} · 기록 없는 단계는 리더 값 함께 ${partial} · 실측 없으면 리더 값 ${none} · 단계 시간 · 비율 기록 ${learned} · 통계 파일은 단위 아님 ${notUnit}`);
 }
 
 // 화면 디자인 요청 훅 (screens 팩 ai-look): 방향 먼저 · 언슬롭 없으면 얻는 것과 함께 권함 · 한 세션 한 번 · 기능 추천과 안 겹침
