@@ -77,7 +77,7 @@
  *   kedovi screens quality-level [public|standard|light]   화면 품질 수준 (공공: KRDS · KWCAG · 품질관리 지침 · 일반: WCAG 2.2 AA · 사내 도구)
  *   kedovi screens usability   사용성 평가 결과서 뼈대 (docs-site/테스트/사용성-평가.md)
  *   kedovi screens import <HTML 파일> <화면 ID> [--from <시안 링크>] [--to <경로>] [--measure]   확정한 시안(아티팩트 · Pencil 내보내기 · HTML)을 프로토타입 정본으로 저장 · 화면 목록 등록
- *   kedovi screens locate [--dir <폴더,…>] [--prototype "<파일>#{id}"] [--scope <CSS>]   화면 폴더 · 프로토타입 위치 보기 · 정하기 (workspace.json vars.screens, 못 찾으면 후보를 알림)
+ *   kedovi screens locate [--dir <폴더,…>] [--list "README.md,README-p{n}.md"] [--prototype "<파일>#{id}"] [--scope <CSS>]   화면 폴더 · 화면 목록 파일(조각) · 프로토타입 위치 보기 · 정하기 (workspace.json vars.screens, 못 찾으면 후보를 알림)
  *   kedovi datamodel check [repo|폴더]   데이터 설계 검사: 참조 · 기본키 · 중복 · 표 형식 · 컨벤션 · 기능 ID 대조 (datamodel 팩)
  *   kedovi archrules spring|react|fastapi|nestjs|django [--repo R] [--dir 모듈 경로] [--dry-run] [--json]   구조 검사 템플릿을 repo 에 넣는다: Spring ArchUnit 테스트 · React eslint-plugin-boundaries 설정 · FastAPI import-linter 계약과 역할 파일 검사 · NestJS dependency-cruiser 설정 · Django import-linter 계약과 web 배치 검사 (backend.layout = component-web 이면 web → feature → shared 방향까지). 구조 · 기준 패키지 · 도우미 기준은 workspace.json vars, 있는 파일은 덮지 않는다
  *   kedovi views check [--json]   화면 이름 대조 (backend.layout = component-web): 프론트 화면 폴더(@spec 화면 ID 가 있는 폴더)와 백엔드 web/views/<화면> 폴더를 상대 경로로 비교해 한쪽에만 있는 것 (대소문자 · - · _ 무시, backend 팩)

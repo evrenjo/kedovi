@@ -2,6 +2,15 @@
 
 `kedovi upgrade` 가 올린 버전 사이의 항목을 표로 보여 준다. 배포할 때 이번 버전 항목을 맨 위에 더한다 (`## 버전` 아래 `| 구분 | 내용 |` 표, 한 줄씩 짧게).
 
+## 0.117.0
+
+<!-- readme: skip -->
+
+| 구분 | 내용 |
+|---|---|
+| 기능 | 화면 목록을 조각 파일(`README.md` · `README-p2.md` · `README-p3.md` …)로 나눠도 화면 도구(inventory · compare · import · 커밋 훅 · locate)가 모두 읽음. import 는 그 화면 행이 있는 조각을 고침 |
+| 설정 | `vars.screens.list`: 화면 목록 파일 이름 틀 (쉼표로 여럿, `{n}` = 조각 번호, 기본 `README.md,README-p{n}.md`). `kedovi screens locate --list` 로 정함 |
+
 ## 0.116.1
 
 | 구분 | 내용 |

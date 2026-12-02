@@ -109,7 +109,7 @@
 | `kedovi screens quality-level [public\|standard\|light]` | 프로젝트 성격이 정해졌을 때 (첫 시작 인터뷰가 묻는다) | 공공 사업: KRDS · KWCAG 2.2 · 전자정부 웹사이트 품질관리 지침(브라우저 3종 · 모바일 2종 필수) · 일반 서비스: WCAG 2.2 AA · 사내 도구: 핵심만 |
 | `kedovi screens usability` | 마일스톤마다 실제 사용자 평가를 할 때 | 사용성 평가 결과서 뼈대(`docs-site/테스트/사용성-평가.md`, ISO 25062 형식: 과업 · 성공률 · 시간 · 만족도 · 발견한 문제) |
 | `kedovi screens import <HTML 파일> <화면 ID> [--from <시안 링크>] [--to <경로>] [--measure]` | 시안(아티팩트 · Pencil 내보내기 · HTML)을 사용자가 확정했을 때 | 프로토타입 정본으로 저장하고 화면 목록 「프로토타입」 칸에 파일과 시안 링크를 남긴다. 저장 위치는 화면 목록 칸 → 이름에 화면 ID 가 든 파일 → `<화면 폴더>/prototype/<화면 ID>.html`. 한 페이지 앱 프로토타입이면 덮지 않는다. `--measure` 면 설계 단계 품질 측정까지 |
-| `kedovi screens locate [--dir <폴더,…>] [--prototype "<파일>#{id}"] [--scope <CSS>]` | 화면 폴더 · 프로토타입을 못 찾을 때 | 지금 설정 · 화면 ID 수 · 프로토타입을 찾은 화면 수와, 기획 repo 의 후보(「화면 ID」 표가 있는 폴더 · `prototype/…/index.html`)를 보인다. 인자를 주면 workspace.json `vars.screens` 에 적는다. 한 페이지 앱 프로토타입은 `#{id}` 처럼 화면 ID 자리를 둔다 |
+| `kedovi screens locate [--dir <폴더,…>] [--list "README.md,README-p{n}.md"] [--prototype "<파일>#{id}"] [--scope <CSS>]` | 화면 폴더 · 프로토타입을 못 찾을 때 | 지금 설정 · 화면 ID 수 · 프로토타입을 찾은 화면 수와, 기획 repo 의 후보(「화면 ID」 표가 있는 폴더 · `prototype/…/index.html`)를 보인다. 인자를 주면 workspace.json `vars.screens` 에 적는다. 한 페이지 앱 프로토타입은 `#{id}` 처럼 화면 ID 자리를 둔다. 큰 화면 목록은 제목 경계에서 `README-p2.md` · `README-p3.md` … 로 나눠도 화면 도구(inventory · compare · import · 커밋 훅)가 모두 읽고, import 는 그 화면 행이 있는 조각을 고친다. 다른 이름이면 `--list "<파일>,<파일-p{n}>"` |
 | `kedovi screens check [repo]` | 화면설계서를 쓴 뒤 | 근거 ID 가 색인에 있는지 · 화면 ID 중복 · Description 줄이 결론 한 줄인지(60자 넘음 · 날짜 · 결정 경위는 ⚠) · 기능 ID 누락(`vars.screens.functionIds`, 화면 목록의 「화면 없음」 행은 뺀다) · 화면 목록과 장 대조 (이어지는 장 `data-continues` 는 뺀다) |
 | `kedovi datamodel check [repo]` | 테이블 정의서를 쓴 뒤 | ✖ 참조 대상 없음 · 기본키 없음 · 테이블 · 컬럼 중복 · 표 형식. ⚠ 논리명 없음 · 컨벤션 위반(`vars.datamodel`) · 기능 ID 없는 테이블 · 테이블 없는 기능(「없음」 으로 적은 것은 뺀다) |
 | `kedovi archrules spring\|react\|fastapi\|nestjs\|django [--repo R] [--dry-run]` | 패키지 구조를 정했을 때 · 구조 규칙을 문장 대신 검사로 지키게 할 때 | 구조 검사 템플릿을 repo 에 쓴다 (있는 파일은 덮지 않고, 넣을 의존성 · 실행 명령을 알려 준다). 무엇이 들어가는지는 아래 「archrules 자세히」 |
@@ -168,7 +168,7 @@ AI 티 없는 화면 (screens 팩):
 
 | 항목 | 내용 |
 |---|---|
-| 프로토타입 | `--proto` → 화면 목록의 「프로토타입」 칸 → `prototype/` 아래 이름에 화면 ID 가 든 파일 → `vars.screens.prototype` 주소 틀 (`kedovi screens locate`) |
+| 프로토타입 | `--proto` → 화면 목록의 「프로토타입」 칸 (`README.md` 와 조각 `README-p2.md` … 모두, 이름 틀은 `vars.screens.list`) → `prototype/` 아래 이름에 화면 ID 가 든 파일 → `vars.screens.prototype` 주소 틀 (`kedovi screens locate`) |
 | 구현 | `--impl <주소 · /경로 · 파일>` → 화면 진입점 `@spec` 줄의 `@route /경로` (앞부분 `vars.screens.appUrl`) |
 | 배치 대조 | 제목이 있는 영역(카드 · 패널 · section · `data-area`)을 제목으로 짝지어 비교. 범위 `--scope <CSS>` · `vars.screens.scope` |
 | 그 밖 | `--widths` · 로그인 `--storage <상태.json>` · 백엔드 없이 `--mock <픽스처.json · .har>`(기본 `vars.screens.mock`) · `--find`(찍지 않고 찾은 것만) |

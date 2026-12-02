@@ -4,7 +4,7 @@
  * kedovi screens inventory <화면 ID> [--proto 파일|주소] [--canon prototype|storyboard] [--force] [--print]   정본 판정 + 요소 체크리스트 (handoffs/<나>/screens/<화면 ID>.md, 있으면 판정 칸을 살려 합친다). --canon 은 둘 다 있을 때 사용자가 고른 정본
  * kedovi screens checklist <화면 ID> [--start] [--md]   착수 전(--start: 원천 빈 칸 · 원천 없음) · 완료 전(판정 빈 칸 · 비교 미실행) 점검, --md 는 MR 본문용 표
  * kedovi screens review <화면 ID…> [--implement]   지시서에 넣을 정본 대조 블록: 리뷰(정본 경로 · 체크리스트 · 비교 스크린샷 · 블로커 기준) · --implement 는 구현(정본대로 · 못 하면 멈춤)
- * kedovi screens locate [--dir <폴더,…>] [--prototype "<파일>#{id}"] [--scope <CSS>]   화면 폴더 · 프로토타입 위치 보기 · 정하기 (workspace.json vars.screens, 후보를 찾아 알림)
+ * kedovi screens locate [--dir <폴더,…>] [--list "README.md,README-p{n}.md"] [--prototype "<파일>#{id}"] [--scope <CSS>]   화면 폴더 · 화면 목록 파일(조각) · 프로토타입 위치 보기 · 정하기 (workspace.json vars.screens, 후보를 찾아 알림)
  * 정본 순서: 프로토타입 있음 → 프로토타입 · 화면설계서만 → 화면설계서 · 둘 다(요소가 다름) → 묻기 · 둘 다 없음 → 묻기
  * 끝 코드: 0 = 정상 · 1 = 화면 ID 없음 · 점검 실패 · 3 = 사용자 결정 필요(둘 다 있고 다를 수 있음 · 둘 다 없음)
  */
@@ -199,8 +199,7 @@ function walkFiles(dir, depth = 4, out = []) {
 function screenIds(ws) {
   const ids = new Set();
   for (const d of screenDirs(ws).filter((x) => x.exists)) {
-    let md = '';
-    try { md = fs.readFileSync(path.join(d.dir, 'README.md'), 'utf8'); } catch { /* 없음 */ }
+    const md = C.listTexts(ws, d.dir).map((x) => x.text).join('\n\n'); // 조각(README-p2.md …)까지
     let inList = false;
     for (const l of md.split('\n')) {
       if (/^\s*\|/.test(l)) {
@@ -647,9 +646,9 @@ function printChecklist(ws, id, a) {
   return 0;
 }
 
-/** kedovi screens locate [--dir <폴더,…>] [--prototype "<파일|주소>#{id}"] [--scope <CSS>]: 화면 폴더 · 프로토타입 위치를 보고 정한다 (workspace.json vars.screens) */
+/** kedovi screens locate [--dir <폴더,…>] [--list "<파일>,<파일-p{n}>"] [--prototype "<파일|주소>#{id}"] [--scope <CSS>]: 화면 폴더 · 프로토타입 위치를 보고 정한다 (workspace.json vars.screens) */
 function locate(ws, a) {
-  const setting = ['dir', 'prototype', 'scope'].filter((k) => a[k] !== undefined && a[k] !== true);
+  const setting = ['dir', 'list', 'prototype', 'scope'].filter((k) => a[k] !== undefined && a[k] !== true);
   if (setting.length) {
     const f = path.join(ws.root, 'workspace.json');
     const j = JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -662,6 +661,7 @@ function locate(ws, a) {
   const v = (ws.vars && ws.vars.screens) || {};
   const dirs = C.screenDirs(ws);
   console.log(`화면 폴더: ${C.screenDirNames(ws).join(' · ')}${v.dir ? ' (vars.screens.dir)' : ' (기본)'} → ${dirs.length ? dirs.map((d) => path.relative(ws.root, d.dir)).join(' · ') : '기획 repo 에 없음'}`);
+  console.log(`화면 목록 파일: ${C.listPatterns(ws).join(' · ')}${v.list ? ' (vars.screens.list)' : ' (기본)'}${dirs.length ? ` → ${dirs.map((d) => C.listLabel(ws, d)).join(' · ')}` : ''}`);
   console.log(`프로토타입 주소 틀: ${v.prototype || '(없음: 화면 목록 「프로토타입」 칸 · prototype/ 아래 파일 이름으로 찾음)'}`);
   if (v.scope) console.log(`요소를 뽑는 범위: ${v.scope}`);
   const ids = screenIds(ws);

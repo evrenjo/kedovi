@@ -11,6 +11,10 @@
       "default": "",
       "desc": "기획 repo 안 화면 폴더 (화면 목록 README.md 가 있는 곳, 쉼표로 여럿, 예: md/tobe/50-screens). 비우면 30-screens · 02-screens. 정하기: kedovi screens locate --dir <폴더>"
     },
+    "screens.list": {
+      "default": "",
+      "desc": "화면 폴더 안 화면 목록 파일 이름 틀 (쉼표로 여럿, {n} = 조각 번호). 비우면 README.md,README-p{n}.md: 큰 화면 목록을 제목 경계에서 README-p2.md · README-p3.md … 로 나눠도 화면 도구가 모두 읽고, 고칠 때는 그 화면 행이 있는 조각을 고친다. 정하기: kedovi screens locate --list \"<파일>,<파일-p{n}>\""
+    },
     "screens.prototype": {
       "default": "",
       "desc": "프로토타입 주소 틀. 화면 ID 자리는 {id} (예: 한 페이지 앱 docs-site/prototype/app/index.html#{id}, 기획 repo 기준 경로 또는 주소). 화면 목록 「프로토타입」 칸 · prototype/ 아래 파일 이름으로 못 찾을 때 쓴다. 정하기: kedovi screens locate --prototype \"<파일>#{id}\""

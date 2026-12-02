@@ -547,6 +547,17 @@ record('금지 문자열(프로젝트 이름)', hits.length === 0, hits.length ?
   const r3 = imp(art, 'SCR-ORD-02');
   p['한 페이지 앱은 덮지 않음'] = r3.status === 1 && /한 페이지 앱/.test(r3.stderr);
   p['없는 파일 · HTML 아님'] = imp(path.join(tmp, 'nope.html'), 'SCR-ORD-01').status === 1 && (fs.writeFileSync(path.join(tmp, 'x.txt'), 'hello'), imp(path.join(tmp, 'x.txt'), 'SCR-ORD-01').status === 1);
+  // 화면 목록을 조각(README-p2.md)으로 나눠도 뒤 조각의 화면을 찾고 · 고친다
+  fs.writeFileSync(path.join(sdir, 'README-p2.md'), '# 화면 목록 (2)\n\n| 화면 ID | 화면 | 메뉴 | 기능 ID | 프로토타입 |\n|---|---|---|---|---|\n| SCR-PAY-01 | 결제 | 결제 | FN-PAY-01 | prototype/SCR-ORD-01.html |\n| SCR-PAY-02 | 환불 | 결제 | FN-PAY-02 | - |\n');
+  const Wd = W.load(dw);
+  const S = require(path.join(dw, 'packs', 'screens', 'bin', 'screens-inventory.js'));
+  let fp = null; try { fp = C.findPrototype(Wd, 'SCR-PAY-01', {}); } catch { fp = null; }
+  const inv = spawnSync(process.execPath, [path.join(KIT, 'bin', 'kedovi.js'), 'screens', 'inventory', 'SCR-PAY-01'], { cwd: dw, encoding: 'utf8', env: { ...process.env, HOME: path.join(tmp, 'import-home') } });
+  const r4 = imp(art, 'SCR-PAY-02');
+  const p2 = fs.readFileSync(path.join(sdir, 'README-p2.md'), 'utf8');
+  p['조각 화면 목록'] = S.screenIds(Wd).includes('SCR-PAY-02') && !!fp && fp.from === f1 && /README-p2\.md/.test(fp.how) && !/화면 목록에 없|찾지 못/.test(inv.stdout + inv.stderr)
+    && r4.status === 0 && /README-p2\.md 의 SCR-PAY-02/.test(r4.stdout) && /\| SCR-PAY-02 \| 환불 \| 결제 \| FN-PAY-02 \| \[SCR-PAY-02\.html\]\(prototype\/SCR-PAY-02\.html\) \|/.test(p2)
+    && C.listFiles({ vars: { screens: { list: '화면목록.md,화면목록-p{n}.md' } } }, sdir).length === 0 && C.listFiles(Wd, sdir).map((f) => path.basename(f)).join() === 'README.md,README-p2.md';
   p['designer 역할'] = fs.existsSync(path.join(dw, '.claude', 'agents', 'designer.md')) && /kedovi screens import/.test(fs.readFileSync(path.join(dw, '.claude', 'agents', 'designer.md'), 'utf8'));
   const P = require(path.join(KIT, 'packs', 'core', 'lib', 'plan.js'));
   const order = P.stagesFor('new', { db: true, ui: true }).join('>');

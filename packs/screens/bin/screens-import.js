@@ -24,8 +24,9 @@ function targetOf(ws, id, a) {
   if (a.to && a.to !== true) return { file: path.resolve(process.cwd(), String(a.to)), dir: null, how: '--to' };
   const dirs = C.screenDirs(ws);
   for (const d of dirs) {
-    const listed = C.listedPrototype(path.join(d.dir, 'README.md'), id);
-    if (!listed) continue;
+    const got = C.listedIn(ws, d, id);
+    if (!got) continue;
+    const listed = got.value;
     if (/^https?:/.test(listed)) break;
     if (/#/.test(listed)) throw new Error(`${id} 의 프로토타입이 한 페이지 앱(${listed})입니다. 덮으면 다른 화면까지 바뀌니, 그 앱 소스에 직접 옮기거나 --to <파일> 로 따로 저장한다`);
     const f = [d.dir, path.join(d.dir, 'prototype'), d.repo.dir, ws.root].map((b) => path.resolve(b, listed)).find((p) => fs.existsSync(p)) || path.resolve(d.dir, listed);
@@ -40,29 +41,29 @@ function targetOf(ws, id, a) {
   return { file: path.join(ws.root, 'docs-site', '화면', 'prototype', `${safeId(id)}.html`), dir: null, how: '새 파일 (화면 폴더 없음)' };
 }
 
-/** 화면 목록 README 의 그 화면 행 「프로토타입」 칸 고치기. 고쳤으면 README 경로 */
-function register(d, id, file, from) {
+/** 화면 목록의 그 화면 행 「프로토타입」 칸 고치기 (행이 있는 조각 파일: README.md · README-p2.md …). 고쳤으면 그 파일 경로 */
+function register(ws, d, id, file, from) {
   if (!d) return null;
-  const readme = path.join(d.dir, 'README.md');
-  let text;
-  try { text = fs.readFileSync(readme, 'utf8'); } catch { return null; }
   const rel = path.relative(d.dir, file).split(path.sep).join('/');
   const want = `[${path.basename(file)}](${rel})${from ? ` · [시안](${from})` : ''}`;
-  let col = -1;
-  let done = false;
-  const lines = text.split('\n').map((l) => {
-    if (!/^\s*\|/.test(l)) { col = -1; return l; }
-    const cells = l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
-    const at = cells.findIndex((c) => /^프로토타입$/.test(c.replace(/\*/g, '')));
-    if (at >= 0) { col = at; return l; }
-    if (col < 0 || cells[0].replace(/[`*]/g, '') !== id) return l;
-    cells[col] = want;
-    done = true;
-    return `| ${cells.join(' | ')} |`;
-  });
-  if (!done) return null;
-  fs.writeFileSync(readme, lines.join('\n'));
-  return readme;
+  for (const { file: list, text } of C.listTexts(ws, d.dir)) {
+    let col = -1;
+    let done = false;
+    const lines = text.split('\n').map((l) => {
+      if (!/^\s*\|/.test(l)) { col = -1; return l; }
+      const cells = l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+      const at = cells.findIndex((c) => /^프로토타입$/.test(c.replace(/\*/g, '')));
+      if (at >= 0) { col = at; return l; }
+      if (done || col < 0 || cells[0].replace(/[`*]/g, '') !== id) return l;
+      cells[col] = want;
+      done = true;
+      return `| ${cells.join(' | ')} |`;
+    });
+    if (!done) continue;
+    fs.writeFileSync(list, lines.join('\n'));
+    return list;
+  }
+  return null;
 }
 
 /** 줄 단위 더한 · 뺀 수 (간단 비교: 같은 줄의 개수 차이) */
@@ -100,9 +101,9 @@ function main() {
   const rel = path.relative(ws.root, t.file);
   const d = before === null ? null : lineDiff(before.replace(SOURCE, ''), html.replace(SOURCE, ''));
   console.log(`✔ ${id} 프로토타입: ${rel} (${t.how}${before === null ? ', 새로 만듦' : `, 덮음: 더한 줄 ${d.add} · 뺀 줄 ${d.del}`})`);
-  const readme = register(t.dir, id, t.file, from);
+  const readme = register(ws, t.dir, id, t.file, from);
   if (readme) console.log(`  화면 목록 등록: ${path.relative(ws.root, readme)} 의 ${id} 「프로토타입」 칸`);
-  else if (t.how.startsWith('새 파일')) console.log(`  화면 목록에 ${id} 행이 없어 등록하지 않았습니다. 화면 목록(화면 폴더 README.md)에 행을 더하거나 파일 이름(${path.basename(t.file)})으로 찾게 둔다`);
+  else if (t.how.startsWith('새 파일')) console.log(`  화면 목록에 ${id} 행이 없어 등록하지 않았습니다. 화면 목록(화면 폴더 README.md · 조각 README-p2.md …)에 행을 더하거나 파일 이름(${path.basename(t.file)})으로 찾게 둔다`);
   if (from) console.log(`  시안 링크: ${from} (계정에 묶인 원본. 다시 고치면 그 링크에서 고치고 이 명령으로 다시 가져온다)`);
   console.log(`  다음: kedovi screens inventory ${id} (요소 체크리스트) · kedovi screens quality ${id} --design (설계 단계 품질)`);
   if (a.measure) {

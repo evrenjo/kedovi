@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 프로토타입 ↔ 구현 화면 비교: 같은 폭(PC · 폰)으로 스크린샷을 두 장씩 찍고 나란히 보는 compare.html 을 만든다. 실행: kedovi screens compare <화면 ID> [옵션]
 /*
- * 프로토타입 찾기: --proto → 기획 repo 화면 목록(<화면 폴더>/README.md 표)의 「프로토타입」 칸 → prototype/ 아래 이름에 화면 ID 가 든 .html
+ * 프로토타입 찾기: --proto → 기획 repo 화면 목록(<화면 폴더>/README.md 표, 조각 README-p2.md … 포함 · vars.screens.list)의 「프로토타입」 칸 → prototype/ 아래 이름에 화면 ID 가 든 .html
  *                → vars.screens.prototype 주소 틀(`{id}` 자리, 예: docs-site/prototype/app/index.html#{id}: 한 페이지 앱 프로토타입)
  *                화면 폴더 = 기획 repo 안 vars.screens.dir(쉼표로 여럿) → 기본 30-screens · 02-screens. 못 찾으면 kedovi screens locate
  * 구현 찾기:     --impl (주소 · /경로) → 코드 repo 에서 `@spec <화면 ID>` 가 있는 파일의 `@route /경로` (그 줄 또는 파일 머리 30줄)
@@ -49,6 +49,46 @@ function screenDirNames(ws) {
   return v.length ? v : SCREEN_DIRS;
 }
 
+/**
+ * 화면 목록 파일 이름 틀: vars.screens.list (쉼표로 여럿, {n} = 조각 번호). 기본 README.md,README-p{n}.md
+ * 큰 화면 목록을 제목 경계에서 README-p2.md · README-p3.md … 로 나눠도 모두 읽는다. 조각이 없으면 README.md 하나
+ */
+function listPatterns(ws) {
+  const v = String(svars(ws).list || '').split(',').map((x) => x.trim()).filter(Boolean);
+  return v.length ? v : ['README.md', 'README-p{n}.md'];
+}
+/** 화면 폴더의 화면 목록 파일들 (틀 순서, 같은 틀은 조각 번호 순서). 없으면 [] */
+function listFiles(ws, dir) {
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch { return []; }
+  const out = [];
+  for (const pat of listPatterns(ws)) {
+    if (!pat.includes('{n}')) { if (names.includes(pat)) out.push(path.join(dir, pat)); continue; }
+    const re = new RegExp(`^${pat.split('{n}').map(escRe).join('(\\d+)')}$`);
+    names.map((n) => { const m = re.exec(n); return m ? { n, k: Number(m[1]) } : null; }).filter(Boolean).sort((a, b) => a.k - b.k)
+      .forEach((x) => { const f = path.join(dir, x.n); if (!out.includes(f)) out.push(f); });
+  }
+  return out;
+}
+/** 화면 목록 파일들의 글 [{ file, text }] (못 읽는 파일은 뺌) */
+function listTexts(ws, dir) {
+  return listFiles(ws, dir).map((file) => { try { return { file, text: fs.readFileSync(file, 'utf8') }; } catch { return null; } }).filter(Boolean);
+}
+/** 화면 목록 조각들에서 이 화면 ID 행의 「프로토타입」 칸: { value, file } (행이 있는 조각). 없으면 null */
+function listedIn(ws, d, id) {
+  for (const f of listFiles(ws, d.dir)) {
+    const value = listedPrototype(f, id);
+    if (value) return { value, file: f };
+  }
+  return null;
+}
+/** 보고용: 화면 목록 파일 경로 (조각이 여럿이면 「README.md 외 n개」) */
+function listLabel(ws, d) {
+  const fs_ = listFiles(ws, d.dir);
+  const first = path.relative(ws.root, fs_[0] || path.join(d.dir, listPatterns(ws)[0].replace('{n}', '1')));
+  return fs_.length > 1 ? `${first} 외 조각 ${fs_.length - 1}개` : first;
+}
+
 /** 기획 repo 들의 화면 폴더 [{ repo, dir }] */
 function screenDirs(ws) {
   const out = [];
@@ -65,7 +105,7 @@ function locateCandidates(ws) {
     for (const f of walk(r.dir, 5)) {
       const rel = path.relative(r.dir, f).split(path.sep).join('/');
       if (/(^|\/)docs-site\//.test(rel) && !/(^|\/)prototype\//.test(rel)) continue; // 생성된 문서 사이트는 프로토타입만 본다
-      if (path.basename(f) === 'README.md') {
+      if (/^README(-p\d+)?\.md$/.test(path.basename(f)) || listPatterns(ws).includes(path.basename(f))) {
         let t = '';
         try { t = fs.readFileSync(f, 'utf8'); } catch { continue; }
         if (/^\s*\|\s*\**화면\s*ID\**\s*\|/m.test(t)) dirs.add(path.dirname(rel) === '.' ? '' : path.dirname(rel));
@@ -153,11 +193,11 @@ function findPrototype(ws, id, a) {
     return { ...hit, how: '--proto' };
   }
   for (const d of dirs) {
-    const listed = listedPrototype(path.join(d.dir, 'README.md'), id);
-    if (!listed) continue;
-    const hit = toUrl(listed, bases(d));
-    if (hit) return { ...hit, how: `화면 목록 (${path.relative(ws.root, path.join(d.dir, 'README.md'))})` };
-    throw new Error(`화면 목록의 프로토타입 칸 「${listed}」 를 찾지 못했습니다 (${path.relative(ws.root, path.join(d.dir, 'README.md'))}). 파일 경로 · 실행 주소로 고치거나 --proto`);
+    const got = listedIn(ws, d, id);
+    if (!got) continue;
+    const hit = toUrl(got.value, bases(d));
+    if (hit) return { ...hit, how: `화면 목록 (${path.relative(ws.root, got.file)})` };
+    throw new Error(`화면 목록의 프로토타입 칸 「${got.value}」 를 찾지 못했습니다 (${path.relative(ws.root, got.file)}). 파일 경로 · 실행 주소로 고치거나 --proto`);
   }
   for (const d of dirs) {
     const files = walk(path.join(d.dir, 'prototype')).filter((f) => /\.html?$/i.test(f) && idRe(id).test(path.basename(f)));
@@ -180,7 +220,7 @@ function findPrototype(ws, id, a) {
   const looked = docs.flatMap((r) => screenDirNames(ws).map((d) => `${path.relative(ws.root, path.join(r.dir, d))}${fs.existsSync(path.join(r.dir, d)) ? '' : ' (없음)'}`));
   if (!docs.length) throw new Error('workspace.json 에 기획 repo(kind: docs)가 없어 화면 폴더를 찾지 못했습니다. 기획 repo 를 더하거나 --proto <파일|주소> 로 준다');
   if (!dirs.length) throw new Error(`화면 폴더가 없습니다. 찾은 곳: ${looked.join(' · ')}.${locateHint(ws)}`);
-  throw new Error(`${id} 의 프로토타입을 찾지 못했습니다. 찾은 곳: 화면 목록 ${dirs.map((d) => path.relative(ws.root, path.join(d.dir, 'README.md'))).join(' · ')} 의 「프로토타입」 칸 · ${dirs.map((d) => path.relative(ws.root, path.join(d.dir, 'prototype'))).join(' · ')} 아래 이름에 ${id} 가 든 .html. 칸에 파일(prototype/…, 해시 주소면 파일#경로)이나 실행 주소를 적거나 --proto 로 준다.${locateHint(ws)}`);
+  throw new Error(`${id} 의 프로토타입을 찾지 못했습니다. 찾은 곳: 화면 목록 ${dirs.map((d) => listLabel(ws, d)).join(' · ')} 의 「프로토타입」 칸 · ${dirs.map((d) => path.relative(ws.root, path.join(d.dir, 'prototype'))).join(' · ')} 아래 이름에 ${id} 가 든 .html. 칸에 파일(prototype/…, 해시 주소면 파일#경로)이나 실행 주소를 적거나 --proto 로 준다.${locateHint(ws)}`);
 }
 
 /** 코드 repo 에서 `@spec … <화면 ID>` 가 있는 파일과 그 `@route` */
@@ -460,4 +500,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch((e) => { console.error(`✖ ${e.message}`); process.exit(2); });
-module.exports = { applyMock, docRoots, compareLayout, relation, layoutSummary, collectRegions, screenDirNames, screenDirs, locateCandidates, sourceHits, toUrl, walk, idRe, listedPrototype, cellTarget, findPrototype, findImpl, specFiles, loadMock, loadPlaywright, parseArgs };
+module.exports = { listPatterns, listFiles, listTexts, listedIn, listLabel, applyMock, docRoots, compareLayout, relation, layoutSummary, collectRegions, screenDirNames, screenDirs, locateCandidates, sourceHits, toUrl, walk, idRe, listedPrototype, cellTarget, findPrototype, findImpl, specFiles, loadMock, loadPlaywright, parseArgs };
