@@ -2771,9 +2771,13 @@ function cmdInstall(root, opts = {}) {
   return ok;
 }
 
-/** pack.json "vars": { "점.경로": { "default": 값, "desc": "설명" } } 의 기본값을 workspace.json vars 에 채운다 (있는 값은 유지). */
+/**
+ * pack.json "vars": { "점.경로": { "default": 값, "desc": "설명", "oldDefaults": [옛 기본값…] } } 의 기본값을 workspace.json vars 에 채운다 (있는 값은 유지).
+ * 있는 값이 oldDefaults 중 하나면(옛 기본값을 그대로 둔 것) 새 기본값으로 바꾸고 added.changed 에 적는다. 사용자가 고른 값은 그대로
+ */
 function applyPackVarDefaults(ws, packDirs) {
   const added = [];
+  added.changed = [];
   ws.vars = ws.vars || {};
   for (const dir of packDirs) {
     const f = path.join(dir, 'pack.json');
@@ -2784,7 +2788,10 @@ function applyPackVarDefaults(ws, packDirs) {
       let cur = ws.vars;
       for (const p of parts.slice(0, -1)) { if (typeof cur[p] !== 'object' || cur[p] === null) cur[p] = {}; cur = cur[p]; }
       const last = parts[parts.length - 1];
-      if (!(last in cur)) { cur[last] = value; added.push(key); }
+      if (!(last in cur)) { cur[last] = value; added.push(key); } else if (Array.isArray(def && def.oldDefaults) && def.oldDefaults.includes(cur[last]) && cur[last] !== value) {
+        added.changed.push(`${key} ${JSON.stringify(cur[last])} → ${JSON.stringify(value)}`);
+        cur[last] = value;
+      }
     }
   }
   return added;
@@ -3054,6 +3061,7 @@ function cmdUpgrade(root, args) {
   if (giAdded) console.log(`  .gitignore 에 템플릿 기본 줄 ${giAdded}개 추가`);
   const addedVars = applyPackVarDefaults(ws, ws.packs.filter((p) => p !== 'project').map((p) => path.join(root, 'packs', p)));
   if (addedVars.length) console.log(`  vars 기본값 추가: ${addedVars.join(', ')}`);
+  if (addedVars.changed.length) console.log(`  vars 옛 기본값 → 새 기본값: ${addedVars.changed.join(', ')}`);
   const from = (ws.kit || {}).version;
   ws.kit = { ...(ws.kit || {}), version: JSON.parse(read(path.join(kit, 'package.json'))).version, upgradedAt: new Date().toISOString().slice(0, 10) };
   fs.writeFileSync(path.join(root, 'workspace.json'), JSON.stringify(ws, null, 2) + '\n');
@@ -3099,4 +3107,4 @@ function main() {
 
 main();
 
-module.exports = { cliNeeds, cliBelow, initialCommit, suggestGroups, remoteNamespace, LIMIT_KEYS, LIMIT_DEFAULTS, claudeRoom, claudeModelEnv, hasFamily, gatewayAliasFix, gatewayAliasCheck, gatewayAliasHint, gatewayFetchNotices, scanGuides, fillGuides, guideChanges, GUIDE_MODES, isGuideMode, hintedCatalog, parseRepos, repoLanguages, labelLanguages, ruleRepos, projectRulesPinning, fillLanguages, loadLanguages, claudeKey, window1m, claudeWindow, SECRET_PATTERNS, secretHits, repoRel, repoSafe, ENFORCE_LEVELS, ENFORCE_DEFAULTS, APPROACHES, missingTypePacks, ensurePlan, roleGrades, teamOptions, teamSection, loadCatalogFor, loginPlanValues, detectPlans, vendorRooms, profileRank, profileLabel, profileNotice, countPicks, applyAccess, normalizeAccess, gatewayVendors, gatewayId, startToolOf, migrateTypes, lockState, generate, buildAgentFiles, splitModel, fillLocalRemotes, installRepos, effortOf, profileModels, fillStackPaths, setStackPaths, detectLine, addStackHint, HINT_HELP, auditModels, resolveModels, stacksLabel, stackLabel, loadLayers, LAYER_PACKS, folderState, HOSTS, inferHost, hostOf, detectRepos, loadCatalog, repoPacks, PROJECT_NAME, PROJECT_NAME_RULE, PROJECT_TYPES, TYPE_RULES, DOMAINS, DOMAIN_RULES, ensureProfile, REPO_KINDS, REPOS_DIR, LOCAL_CONFIG, initWorkspace, cmdInstall, cmdSync, cmdCheck, loadWorkspace, findRoot, kitRoot, isGitUrl };
+module.exports = { applyPackVarDefaults, cliNeeds, cliBelow, initialCommit, suggestGroups, remoteNamespace, LIMIT_KEYS, LIMIT_DEFAULTS, claudeRoom, claudeModelEnv, hasFamily, gatewayAliasFix, gatewayAliasCheck, gatewayAliasHint, gatewayFetchNotices, scanGuides, fillGuides, guideChanges, GUIDE_MODES, isGuideMode, hintedCatalog, parseRepos, repoLanguages, labelLanguages, ruleRepos, projectRulesPinning, fillLanguages, loadLanguages, claudeKey, window1m, claudeWindow, SECRET_PATTERNS, secretHits, repoRel, repoSafe, ENFORCE_LEVELS, ENFORCE_DEFAULTS, APPROACHES, missingTypePacks, ensurePlan, roleGrades, teamOptions, teamSection, loadCatalogFor, loginPlanValues, detectPlans, vendorRooms, profileRank, profileLabel, profileNotice, countPicks, applyAccess, normalizeAccess, gatewayVendors, gatewayId, startToolOf, migrateTypes, lockState, generate, buildAgentFiles, splitModel, fillLocalRemotes, installRepos, effortOf, profileModels, fillStackPaths, setStackPaths, detectLine, addStackHint, HINT_HELP, auditModels, resolveModels, stacksLabel, stackLabel, loadLayers, LAYER_PACKS, folderState, HOSTS, inferHost, hostOf, detectRepos, loadCatalog, repoPacks, PROJECT_NAME, PROJECT_NAME_RULE, PROJECT_TYPES, TYPE_RULES, DOMAINS, DOMAIN_RULES, ensureProfile, REPO_KINDS, REPOS_DIR, LOCAL_CONFIG, initWorkspace, cmdInstall, cmdSync, cmdCheck, loadWorkspace, findRoot, kitRoot, isGitUrl };

@@ -2,7 +2,7 @@
 // 요청 장부 (Claude Code): 사용자 요청마다 번호를 붙여 기록하고, 열린 요청이 있으면 답변 끝에 표를 붙였는지 멈출 때 본다. 항상 exit 0
 /*
  * 까닭: 진행판(kedovi team board)은 리더 단위만 보여서, 대화가 오가면 사용자가 말한 일이 반영됐는지 · 끝났는지 안 보인다.
- * 장부 = handoffs/<id>/topics/요청-목록.md (lib/requests.js). 상태 갱신 = kedovi requests set <번호> --status … --agent … --result …
+ * 장부 = handoffs/<id>/topics/요청-목록.md (lib/requests.js). 상태 갱신 = kedovi requests set <번호> --status … --agent … --progress … --result …
  * UserPromptSubmit (메인): 요청을 적고 번호를 알린다. 맞장구(응 · 고마워) · 백그라운드 알림 · 다른 세션 · 에이전트 메시지는 적지 않고, 질문은 물음으로(답하면 Stop 이 닫음), 짧은 승인(진행해 · 배포해줘)은 열린 직전 요청에 붙인다, 조작 말(일단 중단 · 그만 · 잠깐)은 직전 업무에 메모로, 30초 안에 같은 말이 다시 오면 적지 않는다.
  *   안내 문장은 세션 첫 요청과 30분마다, 그 사이는 번호만 한 줄
  * Stop (메인): 이번 요청 중 끼어 든 메시지(hooks/mid-turn-messages.js 와 같은 방식)도 적는다. 표 검사는 이번 차례에 업무 요청(새 요청 · 이어 붙인 승인 · 끼어 든 업무)이 있을 때만.
@@ -48,7 +48,7 @@ if (require.main === module) {
       const what = r.kind === 'go' ? `직전 요청 #${r.row.no} 에 이어 붙임` : `요청 #${r.row.no} 로 기록`;
       if (st && seen.at && Date.now() - seen.at < 30 * 60000) return context(`📋 ${what} (kedovi requests)`);
       if (st) save(st, { at: Date.now() });
-      return context(`📋 ${what} (장부 handoffs/${id}/topics/${L.NAME}.md). 맡기면 kedovi requests set ${r.row.no} --agent <맡은 에이전트> --status 진행, 끝나면 --status 완료 --result "<결과 한 줄>" (보류 · 취소도). 열린 요청이 있으면 답변 끝에 kedovi requests table 의 표를 그대로 붙인다 (${L.formatOf(ROOT) === 'markdown' ? `마크다운 표, 머리 ${L.TABLE_HEAD}` : '코드 블록 안 고정폭 표: 번호 · 상태 · 맡은 · 요청 · 결과, 머리 아래 ─ 줄'})`);
+      return context(`📋 ${what} (장부 handoffs/${id}/topics/${L.NAME}.md). 맡기면 kedovi requests set ${r.row.no} --agent <맡은 에이전트> --status 진행 (진행판 단위 이름을 맡은 에이전트나 「#${r.row.no} …」 로 하면 진행 % 가 저절로, 아니면 단계마다 --progress <0~100>), 끝나면 --status 완료 --result "<결과 한 줄>" (보류 · 취소도). 열린 요청이 있으면 답변 끝에 kedovi requests table 의 표를 그대로 붙인다 (${L.formatOf(ROOT) === 'markdown' ? `마크다운 표, 머리 ${L.TABLE_HEAD}` : '코드 블록 안 고정폭 표: 번호 · 상태 · 맡은 · 요청 · 진행 · 결과, 머리 아래 ─ 줄'})`);
     }
 
     if (ev !== 'Stop') return;

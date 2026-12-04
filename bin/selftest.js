@@ -570,19 +570,34 @@ record('금지 문자열(프로젝트 이름)', hits.length === 0, hits.length ?
   const L = require(path.join(KIT, 'packs', 'core', 'lib', 'requests.js'));
   const rows = [
     { no: 34, text: 'plans 이관 · repo 폐기', agent: '메인', status: '보류', result: '09시 뒤 재개' },
-    { no: 44, text: '체결 포착 하단 띠·푸시 알림까지 아주 길게 쓴 요청', agent: 'implementer-filter', status: '진행', result: 'Review blocker 0 · push 대기 중' },
+    { no: 44, text: '체결 포착 하단 띠·푸시 알림', agent: 'implementer-filter', status: '진행', progress: 40, result: 'Review blocker 0 · push 대기' },
     { no: 5, text: 'THEME_DAILY 검증', agent: '메인', status: '보류', result: '' },
   ];
-  const t = L.table(rows, 12, 'codeblock');
+  const t = L.table(rows, 12, 'codeblock', { units: [] });
   const lines = t.split('\n');
   const body = lines.slice(3, -1);
   const p = {};
-  p['코드 블록 · 머리 · ─ 줄'] = lines[0] === '```' && lines[lines.length - 1] === '```' && /^번호 상태 맡은\s+요청\s+결과$/.test(lines[1]) && /^─{4} ─{4} ─{8} ─{22} ─{18}$/.test(lines[2]);
-  // 한글 · 영문이 섞여도 결과 칸 시작 위치(번호4+상태4+맡은8+요청22+사이 4칸 = 42칸)가 같다
-  const resultCol = (l) => { let n = 0; let s = ''; for (const ch of l) { if (n >= 42) s += ch; n += L.cols(ch); } return s; };
-  p['칸 맞춤 (한글 2칸)'] = body.length === 3 && resultCol(body[0]).startsWith('09시') && resultCol(body[1]).startsWith('Review') && resultCol(body[2]).startsWith('-') && L.cols('가a') === 3;
-  p['넘치면 …'] = /impleme…/.test(body[1]) && /…/.test(body[1].split('impleme…')[1]) && body.every((l) => L.cols(l) <= 4 + 1 + 4 + 1 + 8 + 1 + 22 + 1 + 18);
+  p['코드 블록 · 머리 · ─ 줄'] = lines[0] === '```' && lines[lines.length - 1] === '```' && /^번호 상태 맡은\s+요청\s+진행 결과$/.test(lines[1]) && /^─{4} ─{4} ─{12} ─{34} ─{4} ─{30}$/.test(lines[2]);
+  // 한글 · 영문이 섞여도 진행 칸(번호4+상태4+맡은12+요청34+사이 4칸 = 58칸) · 결과 칸(63칸) 시작 위치가 같다
+  const colAt = (l, at) => { let n = 0; let s = ''; for (const ch of l) { if (n >= at) s += ch; n += L.cols(ch); } return s; };
+  const W = 4 + 1 + 4 + 1 + 12 + 1 + 34 + 1 + 4 + 1 + 30;
+  p['칸 맞춤 (한글 2칸)'] = body.length === 3 && colAt(body[0], 63).startsWith('09시') && colAt(body[1], 63).startsWith('Review') && colAt(body[2], 63).startsWith('-') && colAt(body[1], 58).startsWith('40%') && colAt(body[0], 58).startsWith('-') && L.cols('가a') === 3;
   p['번호 오른쪽 정렬'] = body[0].startsWith(' 34 ') && body[2].startsWith('  5 ');
+  // 긴 요청 · 결과는 세 줄까지 감싸고(이어지는 줄은 앞 칸이 빔) 그 뒤는 …
+  const long = L.table([{ no: 7, text: '가'.repeat(40) + ' 끝까지 아주 길게 쓴 요청 문장이 세 줄을 넘는 경우 ' + '나'.repeat(60), agent: 'architect-unified-orderbook', status: '진행', result: '짧음' }], 12, 'codeblock', { units: [] }).split('\n').slice(3, -1);
+  p['세 줄 감싸기 · 넘치면 …'] = long.length === 3 && /^\s{20,}\S/.test(long[1]) && /…/.test(long[2]) && /architect-u…/.test(long[0]) && [...body, ...long].every((l) => L.cols(l) <= W);
+  // 진행: 완료 100 · 적은 값 · 진행판 단위(맡은 이름 · #번호)에서 계산 · 옛 5칸 장부 읽기
+  const now = Date.now();
+  const us = [{ unit: '#9 통합 설계', startedAt: now - 30 * 60000, stageAt: now - 5 * 60000, stage: '구현', steps: [{ kind: '계획', ms: 60000 }, { kind: '설계', ms: 60000 }], left: '검증' }, { unit: 'impl-a', startedAt: now, endedAt: now, end: '완료' }];
+  const pr = L.withPct([{ no: 9, agent: '메인', status: '진행' }, { no: 10, agent: 'impl a', status: '진행', progress: 20 }, { no: 11, agent: 'x', status: '완료' }, { no: 12, agent: 'y', status: '진행', progress: 35 }], { units: us, now });
+  p['진행 %'] = pr[0].pct > 0 && pr[0].pct < 100 && pr[1].pct === 100 && pr[2].pct === 100 && pr[3].pct === 35;
+  const oldWs = path.join(tmp, 'req-old');
+  fs.mkdirSync(path.join(oldWs, 'handoffs', 'u', 'topics'), { recursive: true });
+  fs.writeFileSync(L.fileOf(oldWs, 'u'), '| 번호 | 받은 때 | 요청 | 맡은 에이전트 | 상태 | 결과 |\n|---|---|---|---|---|---|\n| 1 | 12-04 10:00 | 옛 요청 | 메인 | 진행 | 반쯤 |\n');
+  const o1 = L.read(oldWs, 'u')[0];
+  L.set(oldWs, 'u', 1, { progress: '60' });
+  const o2 = L.read(oldWs, 'u')[0];
+  p['옛 장부 · --progress'] = o1.result === '반쯤' && o1.progress === null && o2.progress === 60 && o2.result === '반쯤' && /\| 진행 \| 60 \| 반쯤 \|/.test(fs.readFileSync(L.fileOf(oldWs, 'u'), 'utf8'));
   p['표 인정 (코드 블록 · 마크다운)'] = L.TABLE_RE.test(`답입니다.\n\n${t}`) && L.TABLE_RE.test(L.table(rows, 12, 'markdown')) && !L.TABLE_RE.test('번호 상태 맡은 요청 결과 이야기만');
   const dw = path.join(tmp, 'reqfmt-ws');
   spawnSync(process.execPath, [path.join(KIT, 'bin', 'kit.js'), 'init', dw, '--type', 'new'], { cwd: tmp, encoding: 'utf8' });
@@ -1032,6 +1047,14 @@ if (fs.existsSync(EXPORT_JS) && fs.existsSync(path.join(KIT, 'public', '.github'
   p['훅 등록'] = JSON.stringify(hooks.PostToolUse || []).includes('browser-close') && JSON.stringify(hooks.SubagentStop || []).includes('browser-close') && JSON.stringify(hooks.UserPromptSubmit || []).includes('session-health');
   const sh = spawnSync(process.execPath, [path.join(dw, 'packs', 'core', 'hooks', 'session-health.js'), '--agent=claude'], { cwd: dw, encoding: 'utf8', input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: 'health-1' }), env: { ...process.env, CLAUDE_PROJECT_DIR: dw } });
   p['세션 상태 훅은 조용히 끝남'] = sh.status === 0 && !/\[hook\]/.test(sh.stderr);
+  // 옛 기본값 이전: 옛 기본값 그대로면 새 기본값으로, 사용자가 고른 값은 그대로 (세션 시간 알림 기본 끔)
+  {
+    const { applyPackVarDefaults } = require(path.join(KIT, 'bin', 'kit.js'));
+    const old8 = { vars: { session: { longHours: '8' } } }, mine = { vars: { session: { longHours: '12' } } };
+    const r1 = applyPackVarDefaults(old8, [path.join(KIT, 'packs', 'core')]);
+    applyPackVarDefaults(mine, [path.join(KIT, 'packs', 'core')]);
+    p['옛 기본값 이전'] = old8.vars.session.longHours === '0' && r1.changed.some((c) => /session\.longHours "8" → "0"/.test(c)) && mine.vars.session.longHours === '12';
+  }
   // 팀원 tmux 창 찾기 (tmux 가 있는 PC 만): 소켓 claude-swarm-* 에서 팀 설정의 창 ID 를 찾아 붙는 명령
   if (spawnSync('tmux', ['-V'], { encoding: 'utf8' }).status === 0) {
     const sock = `claude-swarm-selftest${process.pid}`;
@@ -2186,7 +2209,7 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
     const notTopic = !/요청-목록/.test(hook('task-focus.js', 'req-focus')) && !/요청-목록/.test(spawnSync(process.execPath, [path.join(dir, 'packs', 'core', 'bin', 'handoff.js'), 'check'], { cwd: dir, encoding: 'utf8' }).stdout);
     const set = req('set', '1', '--status', '완료', '--result', '합계 고침').status === 0 && rows()[0].status === '완료' && rows()[0].result === '합계 고침' && req('set', '1', '--status', '끝').status !== 0 && req('set', '99', '--status', '완료').status !== 0;
     const table = req('table').stdout;
-    const tableOk = /^```\n번호 상태 맡은\s+요청\s+결과\n─/.test(table) && /^\s+2 /m.test(table) && !/^\s+1 /m.test(table);
+    const tableOk = /^```\n번호 상태 맡은\s+요청\s+진행 결과\n─/.test(table) && /^\s+2 /m.test(table) && !/^\s+1 /m.test(table);
     const missing = rl('Stop', 'req-1', { last_assistant_message: '고쳤습니다.' });
     const blocked = /"decision":"block"/.test(missing) && /열린 요청 2건/.test(missing) && /번호 상태 맡은/.test(missing);
     const withTable = !rl('Stop', 'req-1', { last_assistant_message: `고쳤습니다.\n\n${table}` }).trim();

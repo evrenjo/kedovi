@@ -107,7 +107,7 @@
  *   kedovi usage [--json] · continue [<%>]   주간 사용량 속도 · 오늘 몫(남은 한도를 초기화까지 고르게): 사용률 · 단계 · 줄어든 상한. continue = 오늘 몫을 더 허용 (Pro · Max · Ultra 공통)
  *   kedovi team-mode enforce pace off|warn|block [--team]   주간 사용량 속도 조절 (Claude Code): 빠르면 상한을 줄이고 절약 단계에서 implementer-deep 밖의 Opus 호출을 Sonnet 으로 바꿔 띄운다 (기본 막기, warn 이면 알림만)
  *   kedovi team-mode enforce hold off|block [--team]   작업 리더 붙잡기 (Claude Code): 리더가 자기 팀원이 도는 채 끝내려 하면 한 번 되돌린다 (기본 막기)
- *   kedovi requests [list [--all] [--json] · set <번호> [--status 접수|진행|완료|보류|취소|물음|답함] [--agent 이름] [--result "결과"] · table · add "<요청>"]   요청 장부: 사용자 요청마다 번호 · 맡은 에이전트 · 상태 · 결과 (요청 시작 훅이 자동 기록, handoffs/<id>/topics/요청-목록.md. 알림 · 에이전트 메시지는 빼고 질문은 물음으로). 열린 업무가 있으면 답변 끝에 표
+ *   kedovi requests [list [--all] [--json] · set <번호> [--status 접수|진행|완료|보류|취소|물음|답함] [--agent 이름] [--progress 0~100] [--result "결과"] · table · add "<요청>"]   요청 장부: 사용자 요청마다 번호 · 맡은 에이전트 · 상태 · 진행(%) · 결과 (요청 시작 훅이 자동 기록, handoffs/<id>/topics/요청-목록.md. 알림 · 에이전트 메시지는 빼고 질문은 물음으로). 열린 업무가 있으면 답변 끝에 표
  *   kedovi team-mode enforce library off|warn [--team]   조사 전 모은 자료: 웹 검색 · 주소 읽기 · 조사 요청 때 ai-docs · 자료실에서 맞는 자료를 먼저 알린다 (기본 알림)
  *   kedovi team-mode enforce req off|warn|block [--team]   요청 장부 (Claude Code): 요청 기록 + 열린 요청이 있는데 답변 끝에 요청 표가 없으면 한 번 되돌린다 (기본 막기, warn 은 기록만)
  *   kedovi draft list · template <형식> · check --file F [--type 형식] [--repo R] · config --file F   사람이 읽는 글의 틀과 올리기 전 검사, 환경 · 설정 파일 주석 검사: 형식 task(작업 항목) · bug(결함) · mr · done(완료 댓글) · weekly(주간보고) · report(보고 · 위키) · plan(기획 문서). 빈칸 자리표시자 · 필수 절 · 긴 글머리 · 이 PC 에만 있는 것

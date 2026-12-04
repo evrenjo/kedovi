@@ -262,8 +262,8 @@
     },
     {
       "id": "session-renew",
-      "topic": "세션.{0,10}(?:느려|무거|길어|오래)|맥락.{0,6}(?:찼|가득|부족)",
-      "say": "긴 세션 · 맥락 사용량 알림 (핸드오프 뒤 새 세션)",
+      "topic": "세션.{0,10}(?:느려|무거|길어|오래|시간)|맥락.{0,6}(?:찼|가득|부족)",
+      "say": "맥락 사용량 알림 (/compact 또는 핸드오프 뒤 새 세션). 세션 경과 시간 알림은 기본 끔",
       "cmd": "vars.session.longHours · vars.session.renewContextPct (workspace.json)",
       "scope": "팀"
     }

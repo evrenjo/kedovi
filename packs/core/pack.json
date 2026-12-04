@@ -171,8 +171,9 @@
       "desc": "이 PC 의 Claude Code 세션 나무(MCP · 셸 · 브라우저 포함) 메모리 합계가 이 GB 를 넘으면 요청 시작 때 한 줄로 알린다 (30분에 한 번, 0 이면 끔). 자세히: kedovi doctor 의 메모리"
     },
     "session.longHours": {
-      "default": "8",
-      "desc": "한 세션이 이 시간을 넘으면 핸드오프 뒤 새로 시작하자고 알린다 (2시간마다, 0 이면 끔)"
+      "default": "0",
+      "oldDefaults": ["8"],
+      "desc": "한 세션이 이 시간을 넘으면 핸드오프 뒤 새로 시작하자고 알린다 (2시간마다). 0(기본) = 끔: 새 세션 제안은 맥락 사용량(session.renewContextPct)으로만 한다"
     },
     "session.tmuxHistory": {
       "default": "50000",
@@ -180,7 +181,7 @@
     },
     "session.renewContextPct": {
       "default": "70",
-      "desc": "대화 맥락 사용량(마지막 응답 기준 추정)이 이 % 를 넘으면 핸드오프 뒤 새로 시작하자고 알린다 (0 이면 끔)"
+      "desc": "대화 맥락 사용량(마지막 응답 기준 추정)이 이 % 를 넘으면 /compact 로 이어 가거나 핸드오프 뒤 새로 시작하자고 한 줄 알린다 (0 이면 끔). 세션이 몇 시간째인지는 따지지 않는다"
     },
     "report.maxLines": {
       "default": "25",

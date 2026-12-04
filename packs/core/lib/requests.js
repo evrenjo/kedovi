@@ -1,7 +1,8 @@
 // 요청 장부: 사용자 요청마다 번호 · 맡은 에이전트 · 상태 · 결과. 쓰는 곳: hooks/request-ledger.js (기록 · 답변 끝 표 검사) · bin/requests.js (kedovi requests)
 /*
  * 파일 = handoffs/<id>/topics/요청-목록.md (작업 기록 머리 형식. 상태: 기록 이라 진행 중 작업 · 완료 조건 점검에 잡히지 않는다)
- * 표 한 줄 = | 번호 | 받은 때 | 요청 | 맡은 에이전트 | 상태 | 결과 |. 칸 안의 | 는 ¦ 로 바꿔 적는다
+ * 표 한 줄 = | 번호 | 받은 때 | 요청 | 맡은 에이전트 | 상태 | 진행 | 결과 |. 칸 안의 | 는 ¦ 로 바꿔 적는다 (진행 칸이 없는 옛 장부도 읽는다)
+ * 진행(%) = 진행판에 맡은 에이전트와 같은 이름 · 「#번호」 로 시작하는 단위가 있으면 그 단위의 실측 예상으로 계산, 없으면 적은 값(set --progress). 완료 = 100
  * 상태: 접수 · 진행 · 완료 · 보류 · 취소 (업무) · 물음 → 답함 (질문). 열린 요청 = 완료 · 취소 · 답함이 아닌 것. 답변 끝 표는 업무만
  * 적지 않는 것: 맞장구, 백그라운드 알림 · 다른 세션 · 에이전트 메시지 · 예약 실행 (사람이 보낸 말이 아님)
  * 질문(「얼마나 했어?」)은 물음으로 적고 답하면(Stop) 답함으로 닫는다. 질문 뒤 「그럼 고쳐줘」 · 「진행해」 면 그 질문을 이어 업무로 올린다
@@ -17,11 +18,11 @@ const CLOSED = ['완료', '취소', '답함'];
 const ASK = '물음';
 const FOLLOW_MS = 30 * 60000; // 질문 뒤 이만큼 안의 짧은 지시는 그 질문을 이어 업무로
 const DUP_MS = 30000; // 같은 말이 이 안에 다시 오면 한 건으로
-const HEAD = '| 번호 | 받은 때 | 요청 | 맡은 에이전트 | 상태 | 결과 |';
-const TABLE_HEAD = '| 번호 | 요청 | 맡은 에이전트 | 상태 | 결과 |';
+const HEAD = '| 번호 | 받은 때 | 요청 | 맡은 에이전트 | 상태 | 진행 | 결과 |';
+const TABLE_HEAD = '| 번호 | 요청 | 맡은 에이전트 | 상태 | 진행 | 결과 |';
 /** 답변 끝 표가 있나 (머리 줄 모양) */
-// 표가 있는가: 마크다운 머리(| 번호 | 요청 | … 상태 … |) 또는 고정폭 머리(번호 상태 맡은 요청 결과) 바로 아래 ─ 줄
-const TABLE_RE = /^\s*\|\s*번호\s*\|\s*요청\s*\|[^\n]*상태[^\n]*\|\s*$|^\s*번호\s+상태\s+맡은\s+요청\s+결과\s*\n\s*─+/m;
+// 표가 있는가: 마크다운 머리(| 번호 | 요청 | … 상태 … |) 또는 고정폭 머리(번호 상태 맡은 요청 [진행] 결과) 바로 아래 ─ 줄
+const TABLE_RE = /^\s*\|\s*번호\s*\|\s*요청\s*\|[^\n]*상태[^\n]*\|\s*$|^\s*번호\s+상태\s+맡은\s+요청\s+(?:진행\s+)?결과\s*\n\s*─+/m;
 const FORMATS = ['codeblock', 'markdown'];
 /** 표 모양: 이 PC(.agents/local.json agents.requestsFormat) → 팀(workspace.json) → codeblock. 리모트 컨트롤(폰)이 마크다운 표를 행마다 카드로 펼치는 것을 피한다 */
 function formatOf(root) {
@@ -47,13 +48,42 @@ function fit(s, w) {
   for (const ch of t) { if (cols(out + ch) > w - 1) break; out += ch; }
   return out + '…' + ' '.repeat(Math.max(0, w - 1 - cols(out)));
 }
-// 고정폭 표 열: 번호 · 상태 · 맡은 · 요청 · 결과 (요청 22칸 · 결과 18칸)
-const CB_COLS = [['번호', 4], ['상태', 4], ['맡은', 8], ['요청', 22], ['결과', 18]];
+/** 칸 수에 맞게 줄을 나눈다 (최대 max 줄, 넘치면 마지막 줄 끝에 …). 낱말 중간에서 자르지 않으려 공백에서 먼저 나눈다 */
+function wrap(s, w, max = 2) {
+  const t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+  if (cols(t) <= w) return [t];
+  const out = [];
+  let rest = t;
+  while (rest && out.length < max - 1) {
+    let cut = '';
+    for (const ch of rest) { if (cols(cut + ch) > w) break; cut += ch; }
+    const sp = cut.lastIndexOf(' ');
+    if (sp > cut.length / 2 && cut.length < rest.length) cut = cut.slice(0, sp);
+    out.push(cut.trim());
+    rest = rest.slice(cut.length).trim();
+  }
+  if (rest) out.push(rest);
+  return out.map((l, i) => (i === out.length - 1 ? fit(l, w).replace(/\s+$/, '') : l));
+}
+// 고정폭 표 열: 번호 · 상태 · 맡은 · 요청 · 진행 · 결과 (요청 · 결과는 세 줄까지 감싼다)
+const CB_COLS = [['번호', 4], ['상태', 4], ['맡은', 12], ['요청', 34], ['진행', 4], ['결과', 30]];
+const pctText = (r) => (r.pct == null || r.pct === '' ? '-' : `${r.pct}%`);
 function codeblock(rows, more) {
   const line = (cells) => cells.map((c, i) => (i === cells.length - 1 ? String(c).replace(/\s+$/, '') : c)).join(' ').replace(/\s+$/, '');
   const head = line(CB_COLS.map(([h, w], i) => (i === CB_COLS.length - 1 ? h : fit(h, w))));
   const rule = CB_COLS.map(([, w]) => '─'.repeat(w)).join(' ');
-  const body = rows.map((r) => line([`${String(r.no).padStart(3)} `.slice(0, 4).padEnd(4), fit(r.status, 4), fit(r.agent, 8), fit(r.text, 22), fit(r.result || '-', 18)]));
+  const W = Object.fromEntries(CB_COLS);
+  const body = [];
+  for (const r of rows) {
+    const req = wrap(r.text, W['요청'], 3);
+    const res = wrap(r.result || '-', W['결과'], 3);
+    const n = Math.max(req.length, res.length);
+    for (let i = 0; i < n; i++) {
+      body.push(line(i === 0
+        ? [`${String(r.no).padStart(3)} `.slice(0, 4).padEnd(4), fit(r.status, 4), fit(r.agent, 12), fit(req[0], 34), fit(pctText(r), 4), res[0]]
+        : [fit('', 4), fit('', 4), fit('', 12), fit(req[i] || '', 34), fit('', 4), res[i] || '']));
+    }
+  }
   return ['```', head, rule, ...body, ...(more ? [`  … 앞선 열린 요청 ${more}건 (kedovi requests list)`] : []), '```'].join('\n');
 }
 const SUMMARY_MAX = 80;
@@ -119,7 +149,9 @@ function read(root, id) {
     const m = line.match(/^\|\s*(\d+)\s*\|(.*)\|\s*$/);
     if (!m) continue;
     const c = m[2].split('|').map((x) => x.trim());
-    out.push({ no: Number(m[1]), at: c[0] || '', text: c[1] || '', agent: c[2] || '', status: c[3] || '접수', result: c[4] || '' });
+    const withPct = c.length >= 6; // 진행 칸이 생기기 전 장부는 5칸
+    const pct = withPct && /^\d{1,3}$/.test(c[4]) ? Math.min(100, Number(c[4])) : null;
+    out.push({ no: Number(m[1]), at: c[0] || '', text: c[1] || '', agent: c[2] || '', status: c[3] || '접수', progress: pct, result: (withPct ? c[5] : c[4]) || '' });
   }
   return out.sort((a, b) => a.no - b.no);
 }
@@ -140,8 +172,8 @@ function write(root, id, rows) {
     `한 줄: 요청 ${rows.length}건 · 열린 요청 ${open}건`,
     '',
     HEAD,
-    '|---|---|---|---|---|---|',
-    ...rows.map((r) => `| ${r.no} | ${cell(r.at)} | ${cell(r.text)} | ${cell(r.agent)} | ${cell(r.status)} | ${cell(r.result)} |`),
+    '|---|---|---|---|---|---|---|',
+    ...rows.map((r) => `| ${r.no} | ${cell(r.at)} | ${cell(r.text)} | ${cell(r.agent)} | ${cell(r.status)} | ${r.progress == null ? '' : r.progress} | ${cell(r.result)} |`),
     '',
   ].join('\n');
   fs.writeFileSync(f, body);
@@ -170,7 +202,7 @@ function recentAsk(rows, now = new Date()) {
 /** 새 요청 한 줄 → 그 행 (status 물음이면 질문) */
 function add(root, id, text, { agent = '메인', at = new Date(), status = '접수' } = {}) {
   const rows = read(root, id);
-  const row = { no: (rows.length ? rows[rows.length - 1].no : 0) + 1, at: stamp(at), text: summarize(text), agent, status, result: '' };
+  const row = { no: (rows.length ? rows[rows.length - 1].no : 0) + 1, at: stamp(at), text: summarize(text), agent, status, progress: null, result: '' };
   write(root, id, [...rows, row]);
   return row;
 }
@@ -235,18 +267,60 @@ function set(root, id, no, patch) {
   const r = rows.find((x) => x.no === Number(no));
   if (!r) return null;
   for (const k of ['status', 'agent', 'result']) if (patch[k] !== undefined) r[k] = String(patch[k]);
+  if (patch.progress !== undefined) r.progress = patch.progress === null || patch.progress === '' ? null : Math.max(0, Math.min(100, Math.round(Number(patch.progress)) || 0));
   write(root, id, rows);
   return r;
 }
 
-/** 열린 요청 표 (답변 끝에 붙이는 모양). 없으면 '' */
-function table(rows, max = 12, format = 'codeblock') {
-  const open = rows.filter((r) => isOpen(r) && isWork(r));
+/**
+ * 진행판 단위 → 진행 %: 끝났으면 100 (완료일 때), 실측 예상이 있으면 지난 시간 ÷ (지난 시간 + 남은 예상), 없으면 끝낸 단계 ÷ (끝낸 + 지금 + 남은 단계). 1~99 로 묶는다
+ */
+function unitPct(u, now = Date.now()) {
+  if (u.endedAt) return u.end === '완료' ? 100 : null;
+  let B;
+  try { B = require('../bin/lead-board'); } catch { return null; }
+  const spent = Math.max(0, now - (u.startedAt || u.stageAt || now));
+  let e = null;
+  try { e = B.estimate(u, now); } catch { /* 실측 없음 */ }
+  let pct;
+  if (e && e.mid > now) pct = spent / (spent + (e.mid - now));
+  else {
+    const left = String(u.left || '').split(/[,，·>→]+/).map((x) => x.trim()).filter(Boolean).length;
+    const done = (u.steps || []).length;
+    if (!done && !left) return null;
+    pct = done / (done + 1 + left);
+  }
+  return Math.max(1, Math.min(99, Math.round(pct * 100)));
+}
+
+/** 진행판 단위 중 이 요청의 것: 이름이 맡은 에이전트와 같거나(대소문자 · 공백 무시) 「#번호」 · 「번호 」 로 시작 */
+function unitOf(r, units) {
+  const norm = (x) => String(x || '').toLowerCase().replace(/[\s_]+/g, '-');
+  const a = norm(r.agent);
+  const no = new RegExp(`^#?${r.no}(?:\\b|[\\s:·-])`);
+  return units.find((u) => no.test(String(u.unit || ''))) || (a && a !== '메인' ? units.find((u) => norm(u.unit) === a) : null) || null;
+}
+
+/** 행마다 보일 진행 % (pct): 완료 100 · 진행판 계산 · 적은 값 순 */
+function withPct(rows, { units, now = Date.now() } = {}) {
+  let us = units;
+  if (!us) { try { us = require('../bin/lead-board').units(); } catch { us = []; } }
+  return rows.map((r) => {
+    if (r.status === '완료') return { ...r, pct: 100 };
+    const u = unitOf(r, us || []);
+    const auto = u ? unitPct(u, now) : null;
+    return { ...r, pct: auto != null ? auto : r.progress != null ? r.progress : null };
+  });
+}
+
+/** 열린 요청 표 (답변 끝에 붙이는 모양). 없으면 ''. opts.units = 진행판 단위 (시험용, 없으면 워크스페이스 진행판) */
+function table(rows, max = 12, format = 'codeblock', opts = {}) {
+  const open = withPct(rows.filter((r) => isOpen(r) && isWork(r)), opts);
   if (!open.length) return '';
   const shown = open.slice(-max);
   if (format !== 'markdown') return codeblock(shown, open.length - shown.length);
-  return [TABLE_HEAD, '|---|---|---|---|---|', ...shown.map((r) => `| ${r.no} | ${cell(r.text)} | ${cell(r.agent)} | ${cell(r.status)} | ${cell(r.result) || '-'} |`),
-    ...(open.length > shown.length ? [`| … | 앞선 열린 요청 ${open.length - shown.length}건 (kedovi requests list) | | | |`] : [])].join('\n');
+  return [TABLE_HEAD, '|---|---|---|---|---|---|', ...shown.map((r) => `| ${r.no} | ${cell(r.text)} | ${cell(r.agent)} | ${cell(r.status)} | ${pctText(r)} | ${cell(r.result) || '-'} |`),
+    ...(open.length > shown.length ? [`| … | 앞선 열린 요청 ${open.length - shown.length}건 (kedovi requests list) | | | | |`] : [])].join('\n');
 }
 
-module.exports = { ASK, SYSTEM_RE, DUP_MS, seenRecently, isAsk, isWork, closeAsks, recentAsk, NAME, STATUSES, CLOSED, HEAD, TABLE_HEAD, TABLE_RE, FORMATS, formatOf, cols, fit, fileOf, summarize, kindOf, read, write, isOpen, add, attach, record, set, table };
+module.exports = { ASK, SYSTEM_RE, DUP_MS, seenRecently, isAsk, isWork, closeAsks, recentAsk, NAME, STATUSES, CLOSED, HEAD, TABLE_HEAD, TABLE_RE, FORMATS, formatOf, cols, fit, wrap, withPct, unitPct, unitOf, fileOf, summarize, kindOf, read, write, isOpen, add, attach, record, set, table };

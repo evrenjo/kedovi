@@ -5,10 +5,10 @@
  *   tmux 기록: 돌고 있는 tmux 서버(기본 · 팀원 창 소켓 claude-swarm-*)의 history-limit 을 vars.session.tmuxHistory(기본 50000) 이상으로 (그 뒤 만드는 창부터, 첫 팀원 창은 이전 값일 수 있다). 0 이면 하지 않는다. PostToolUse(Agent): 팀원을 띄운 직후에도
  * UserPromptSubmit (30분에 한 번):
  *   메모리: 이 PC 의 Claude Code 세션 나무(MCP · 셸 · 브라우저 포함) 합계가 vars.session.memoryWarnGB(기본 8)를 넘으면 세션 수 · 큰 세션 · 주인 없이 남은 브라우저 · MCP 를 한 줄로
- *   오래된 세션: 이 세션(claude 프로세스)이 vars.session.longHours(기본 8) 시간을 넘으면 핸드오프 뒤 새로 시작하라고 (같은 세션에 2시간마다)
+ *   오래된 세션: vars.session.longHours 를 정했을 때만 (기본 0 = 끔). 이 세션(claude 프로세스)이 그 시간을 넘으면 핸드오프 뒤 새로 시작하라고 (같은 세션에 2시간마다)
  *   킷 버전: 전역 kedovi 이 워크스페이스 kit.version 보다 낮으면 올리라고 (메인 세션, 6시간에 한 번)
  *   작업 폴더: 하루 넘게 손대지 않았거나 킷 밖(.worktrees/ · .claude/worktrees/ 밖)에 만든 worktree 가 있으면 kedovi worktree clean 을 (메인 세션, 6시간에 한 번)
- *   맥락: 대화 기록의 마지막 응답 사용량(입력 + 캐시)이 맥락 창의 vars.session.renewContextPct(기본 70)% 를 넘으면 같은 제안 (같은 세션에 한 번, 10%p 더 늘면 다시)
+ *   맥락: 대화 기록의 마지막 응답 사용량(입력 + 캐시)이 맥락 창의 vars.session.renewContextPct(기본 70)% 를 넘으면 /compact 또는 핸드오프 뒤 새 세션을 한 줄 제안 (같은 세션에 한 번, 10%p 더 늘면 다시). 새 세션 제안은 이것이 기본: 경과 시간만으로는 흐름을 끊지 않는다
  * 자세히: kedovi doctor 의 「메모리」 항목. 판정은 lib/procmem.js (Windows 는 하지 않는다)
  */
 'use strict';
@@ -24,7 +24,7 @@ const num = (v, d) => { const n = Number(v); return Number.isFinite(n) && n >= 0
 function settings(ROOT) {
   let v = {};
   try { v = ((load(ROOT).vars || {}).session) || {}; } catch { /* workspace.json 없음 */ }
-  return { memGB: num(v.memoryWarnGB, 8), longHours: num(v.longHours, 8), tmuxHistory: num(v.tmuxHistory, 50000), ctxPct: num(v.renewContextPct, 70) };
+  return { memGB: num(v.memoryWarnGB, 8), longHours: num(v.longHours, 0), tmuxHistory: num(v.tmuxHistory, 50000), ctxPct: num(v.renewContextPct, 70) };
 }
 
 /** 대화 기록 끝의 마지막 응답 사용량 → { tokens, window, pct } (모르면 null). 창 = 1M 모델이거나 20만을 넘었으면 100만, 아니면 20만 (추정) */
@@ -132,7 +132,7 @@ run(() => {
   const ctx = cfg.ctxPct ? contextUse(input.transcript_path, ROOT) : null;
   if (ctx && ctx.pct >= cfg.ctxPct && (!st.ctxWarned || ctx.pct >= st.ctxWarned + 10)) {
     st.ctxWarned = ctx.pct;
-    out.push(`⚠ 대화 맥락이 약 ${ctx.pct}% 찼습니다 (${Math.round(ctx.tokens / 1000)}K / ${ctx.window / 1000}K 추정, 기준 ${cfg.ctxPct}%). 응답이 느려지고 앞 내용이 요약될 수 있습니다. 이번 요청을 마치면 핸드오프를 남기고 새 세션으로 시작하자고 사용자에게 한 줄 제안한다`);
+    out.push(`⚠ 대화 맥락이 약 ${ctx.pct}% 찼습니다 (${Math.round(ctx.tokens / 1000)}K / ${ctx.window / 1000}K 추정, 기준 ${cfg.ctxPct}%). 응답이 느려지고 앞 내용이 요약될 수 있습니다. 이번 요청을 마치면 「/compact 로 이어 가기」 와 「핸드오프를 남기고 새 세션」 중 하나를 사용자에게 한 줄 제안한다. 세션이 몇 시간째인지는 이유로 들지 않는다`);
   }
   // 남은 작업 폴더 (메인 세션, 6시간에 한 번): 하루 넘게 손대지 않은 것 · 킷 밖에 직접 만든 것 · 폴더 없는 기록
   if (!input.agent_id && (!st.wtWarned || now - st.wtWarned > 6 * 3600000)) {
