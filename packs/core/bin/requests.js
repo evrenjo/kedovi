@@ -3,8 +3,9 @@
 /*
  * 명령
  *   list [--all] [--json]                                                              열린 요청 (--all 이면 끝난 것까지)
- *   set <번호> [--status 접수|진행|완료|보류|취소] [--agent 이름] [--progress 0~100] [--result "결과"]   상태 · 맡은 에이전트 · 진행(%) · 결과 고치기
+ *   set <번호> [--status 후보|접수|진행|완료|보류|취소|답함] [--agent 이름] [--progress 0~100] [--result "결과"]   상태 · 맡은 에이전트 · 진행(%) · 결과 고치기
  *     진행은 진행판(kedovi team board)에 맡은 에이전트와 같은 이름 · 「#번호」 로 시작하는 단위가 있으면 저절로 계산된다
+ *   merge <후보 번호> <업무 번호>                                                      후보를 열린 업무에 붙인다 (같은 일을 다시 말함 · 이어서 하라는 말)
  *   table                                                                              열린 요청 표 (답변 끝에 붙이는 모양)
  *   add "<요청>"                                                                       손으로 한 줄 더하기 (훅이 못 본 요청)
  * 장부 = handoffs/<id>/topics/요청-목록.md. 요청 시작 훅(hooks/request-ledger.js)이 자동으로 적고, 열린 요청이 있으면 답변 끝 표를 검사한다
@@ -59,10 +60,19 @@ function cmdTable() {
   return 0;
 }
 
+function cmdMerge() {
+  const [from, to] = argv.slice(1);
+  if (!/^\d+$/.test(from || '') || !/^\d+$/.test(to || '')) die('번호가 둘 필요합니다: kedovi requests merge <후보 번호> <업무 번호>');
+  const r = L.merge(ROOT, me(), from, to);
+  if (!r) die(`#${from} 을 #${to} 에 붙일 수 없습니다 (둘 다 열려 있고 #${to} 가 업무여야 합니다. kedovi requests list)`);
+  console.log(`✔ #${from} → #${r.no} ${r.text}`);
+  return 0;
+}
+
 function cmdAdd() {
   const text = argv.slice(1).filter((a) => !a.startsWith('--')).join(' ');
   if (!text.trim()) die('요청 내용이 필요합니다: kedovi requests add "<요청>"');
-  const r = L.add(ROOT, me(), text, { agent: opt('agent') || '메인' });
+  const r = L.add(ROOT, me(), text, { agent: opt('agent') || '메인' }); // 손으로 더한 것은 업무 (후보 아님)
   console.log(`✔ #${r.no} ${r.text}`);
   return 0;
 }
@@ -71,8 +81,9 @@ if (require.main === module) {
   const c = argv[0];
   if (!c || c === 'list') process.exit(cmdList());
   if (c === 'set') process.exit(cmdSet());
+  if (c === 'merge') process.exit(cmdMerge());
   if (c === 'table') process.exit(cmdTable());
   if (c === 'add') process.exit(cmdAdd());
-  console.log(require('fs').readFileSync(__filename, 'utf8').split('\n').slice(3, 9).map((l) => l.replace(/^ \* ?/, '')).join('\n'));
+  console.log(require('fs').readFileSync(__filename, 'utf8').split('\n').slice(3, 11).map((l) => l.replace(/^ \* ?/, '')).join('\n'));
   process.exit(2);
 }

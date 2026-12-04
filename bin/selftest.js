@@ -2199,11 +2199,13 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
     const L = require(path.join(dir, 'packs', 'core', 'lib', 'requests.js'));
     const rows = () => L.read(dir, id || 'kim');
     const first = rl('UserPromptSubmit', 'req-1', { prompt: '주문 목록 화면에서 합계가 틀려요. 고쳐 주세요' });
-    const recorded = /요청 #1 로 기록/.test(first) && /kedovi requests set 1/.test(first) && rows().length === 1 && rows()[0].agent === '메인' && rows()[0].status === '접수';
+    const recorded = /후보 #1 로 기록/.test(first) && /kedovi requests set 1 --status 접수/.test(first) && /merge 1/.test(first) && rows().length === 1 && rows()[0].agent === '메인' && rows()[0].status === '후보';
+    req('set', '1', '--status', '접수'); // 에이전트가 맥락으로 업무라고 정함
     const ackQuiet = !rl('UserPromptSubmit', 'req-1', { prompt: '고마워' }).trim() && rows().length === 1;
     const go = rl('UserPromptSubmit', 'req-1', { prompt: '진행해' });
     const attached = /직전 요청 #1 에 이어 붙임/.test(go) && rows().length === 1 && rows()[0].status === '진행' && /\(\+ 진행해\)/.test(rows()[0].text);
-    const short = /^📋 요청 #2 로 기록 \(kedovi requests\)$/.test(rl('UserPromptSubmit', 'req-1', { prompt: 'API 응답 시간도 재 줘' }).trim());
+    const short = /^📋 후보 #2: 이번 차례 안에/.test(rl('UserPromptSubmit', 'req-1', { prompt: 'API 응답 시간도 재 줘' }).trim());
+    req('set', '2', '--status', '접수');
     const secret = rl('UserPromptSubmit', 'req-2', { prompt: `API_TOKEN=${['Zx81kPq0', 'Lm23Ab9Rt7Yu'].join('')} 로 붙여 봐` }) && /비밀값 모양이 있어 내용 가림/.test(rows()[2].text);
     const subQuiet = !rl('UserPromptSubmit', 'req-1', { agent_id: 'A1', prompt: '팀원 요청' }).trim() && rows().length === 3;
     const notTopic = !/요청-목록/.test(hook('task-focus.js', 'req-focus')) && !/요청-목록/.test(spawnSync(process.execPath, [path.join(dir, 'packs', 'core', 'bin', 'handoff.js'), 'check'], { cwd: dir, encoding: 'utf8' }).stdout);
@@ -2211,7 +2213,7 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
     const table = req('table').stdout;
     const tableOk = /^```\n번호 상태 맡은\s+요청\s+진행 결과\n─/.test(table) && /^\s+2 /m.test(table) && !/^\s+1 /m.test(table);
     const missing = rl('Stop', 'req-1', { last_assistant_message: '고쳤습니다.' });
-    const blocked = /"decision":"block"/.test(missing) && /열린 요청 2건/.test(missing) && /번호 상태 맡은/.test(missing);
+    const blocked = /"decision":"block"/.test(missing) && /열린 요청 1건/.test(missing) && /번호 상태 맡은/.test(missing) && /후보 1건/.test(missing);
     const withTable = !rl('Stop', 'req-1', { last_assistant_message: `고쳤습니다.\n\n${table}` }).trim();
     const loopSafe = !rl('Stop', 'req-1', { last_assistant_message: '고쳤습니다.', stop_hook_active: true }).trim();
     req('set', '2', '--status', '취소'); req('set', '3', '--status', '보류');
@@ -2236,7 +2238,7 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
     const answered = !/"decision":"block"/.test(askStop) && rows().find((r) => r.no === askRow.no).status === '답함';
     rl('UserPromptSubmit', 'req-5', { prompt: '그럼 고쳐줘' });
     const fu = rows()[rows().length - 1];
-    const follow = fu.status === '접수' && /릴리스 얼마나 했어\? → 그럼 고쳐줘/.test(fu.text);
+    const follow = fu.status === '후보' && /릴리스 얼마나 했어\? → 그럼 고쳐줘/.test(fu.text);
     req('set', String(fu.no), '--status', '완료');
     // 업무 요청이 없던 차례(알림)에는 열린 업무가 있어도 표를 요구하지 않는다. 업무 차례에 막을 때는 앞 답을 되풀이하지 말라고 붙인다
     rl('UserPromptSubmit', 'req-6', { prompt: '주문 화면 필터도 고쳐 줘' });
@@ -2254,9 +2256,30 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
     const askTurns = kinds.filter(([, k]) => k === 'ask').slice(0, 3).every(([s]) => { rl('UserPromptSubmit', 'req-7', { prompt: s }); return !/"decision":"block"/.test(rl('Stop', 'req-7', { last_assistant_message: '네, 10분이면 됩니다.' })); });
     const ctlOut = rl('UserPromptSubmit', 'req-7', { prompt: '아니 노트북을 가지고 나가야해서 그럼 일단 그럼 중단' });
     const work7 = rows().filter((r) => /결제 화면 버튼/.test(r.text));
-    const ctl = /조작 말/.test(ctlOut) && work7.length === 1 && /\(\+ 아니 노트북/.test(work7[0].text) && work7[0].status === '접수' && !rows().some((r) => /노트북/.test(r.text) && !/결제 화면/.test(r.text)) && !/"decision":"block"/.test(rl('Stop', 'req-7', { last_assistant_message: '멈췄습니다.' }));
+    const ctl = /조작 말/.test(ctlOut) && work7.length === 1 && /\(\+ 아니 노트북/.test(work7[0].text) && work7[0].status === '후보' && !rows().some((r) => /노트북/.test(r.text) && !/결제 화면/.test(r.text)) && !/"decision":"block"/.test(rl('Stop', 'req-7', { last_assistant_message: '멈췄습니다.' }));
     const colloquial = kindOk && dupQuiet && askTurns && ctl;
     req('set', String(work7[0].no), '--status', '완료');
+    // 후보: 붙여 넣은 표 · 열린 업무와 같은 말 · 하던 일 계속은 새로 안 적음. 응이면 접수로, merge 로 합침, 답에 #번호로 물었으면 통과, 안 정하면 되돌림
+    rl('UserPromptSubmit', 'req-8', { prompt: '전부 다 확인하고 완료 했으면 머지하고 배포까지 해 부탁해' });
+    const c8 = rows()[rows().length - 1];
+    req('set', String(c8.no), '--status', '진행');
+    const n8 = rows().length;
+    const pasted = !rl('UserPromptSubmit', 'req-8', { prompt: '번호 상태 맡은 요청 결과\n──── ──── ────────\n638 보류 메인 그럼 기본은' }).trim();
+    const againOut = rl('UserPromptSubmit', 'req-8', { prompt: '전부 다 확인하고 완료 했으면 머지하고 배포까지 해 부탁해!' });
+    const contOut = rl('UserPromptSubmit', 'req-8', { prompt: '그러 안되겠네 무시하고 할 수 있는 방향을 확인하고 하던거 계속 진행해' });
+    const noNew = pasted && new RegExp(`열린 요청 #${c8.no} 과 같은 말`).test(againOut) && new RegExp(`직전 요청 #${c8.no} 에 이어 붙임`).test(contOut) && rows().length === n8;
+    rl('UserPromptSubmit', 'req-8', { prompt: '아니 지금까지 다 너가 작업해서 배포까지 했는데 지금 진행이 멈춘건 왜그런거임 확인해줘' });
+    const q8 = rows()[rows().length - 1];
+    const undecided = rl('Stop', 'req-8', { last_assistant_message: '권한 대기 때문입니다.' });
+    const askedNo = rl('Stop', 'req-8', { last_assistant_message: `권한 대기 때문입니다. #${q8.no} 새 작업으로 등록할까요?` });
+    const promoteOut = rl('UserPromptSubmit', 'req-8', { prompt: 'ㅇㅋ' });
+    const promoted = /후보 #\d+ 을 업무로 등록/.test(promoteOut) && rows().find((r) => r.no === q8.no).status === '접수';
+    rl('UserPromptSubmit', 'req-8', { prompt: '방금 그 화면 확인 테스트는 크롬으로 해줘' });
+    const m8 = rows()[rows().length - 1];
+    const merged = req('merge', String(m8.no), String(c8.no)).status === 0 && rows().find((r) => r.no === m8.no).status === '합침' && /\(\+ 방금 그 화면/.test(rows().find((r) => r.no === c8.no).text) && req('merge', String(m8.no), String(c8.no)).status !== 0;
+    const decidedQuiet = !/"decision":"block"/.test(rl('Stop', 'req-8', { last_assistant_message: `했습니다.\n\n${req('table').stdout}` }));
+    const candidates = noNew && /"decision":"block"/.test(undecided) && new RegExp(`후보 #${q8.no}`).test(undecided) && !/"decision":"block"/.test(askedNo) && promoted && merged && decidedQuiet && !/방금 그 화면/.test(req('table').stdout);
+    for (const r of rows()) if (L.isOpen(r)) req('set', String(r.no), '--status', '완료');
     // 수준: off 면 아무것도 적지 않는다
     spawnSync(process.execPath, [path.join(KIT, 'bin', 'kedovi.js'), 'team-mode', 'enforce', 'req', 'off', '--team'], { cwd: dir, encoding: 'utf8' });
     const before = rows().length;
@@ -2270,8 +2293,8 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
     const vj = JSON.parse(av('version', '--json').stdout || '{}');
     const verOk = av('--version').stdout === `${kv}\n` && av('-g', '--version').stdout === `${kv}\n` && av('--version', '--ws').stdout.trim() === String(vj.workspace) && vj.cli === kv && !!vj.workspace && /이 워크스페이스 킷/.test(av('version').stdout);
     record('kedovi --version · version (설치판 · 워크스페이스 킷)', verOk, `설치판 · 킷 · json ${verOk}`);
-    record('요청 장부 (요청마다 기록 · 답변 끝 표 검사 · kedovi requests · 알림 제외 · 물음)', recorded && ackQuiet && attached && short && secret && subQuiet && notTopic && set && tableOk && blocked && withTable && loopSafe && cli && noneQuiet && midTurn && sysQuiet && asked && answered && follow && noRepeat && colloquial && off && wiredReq,
-      `기록 ${recorded} · 맞장구 제외 ${ackQuiet} · 짧은 승인은 직전 요청에 ${attached} · 두 번째부터 한 줄 ${short} · 비밀값 가림 ${!!secret} · 서브에이전트 조용 ${subQuiet} · 진행 중 작업으로 안 봄 ${notTopic} · set ${set} · 표 ${tableOk} · 표 없으면 막음 ${blocked} · 표 있으면 통과 ${withTable} · 루프 방지 ${loopSafe} · kedovi requests ${cli} · 열린 요청 없으면 조용 ${noneQuiet} · 끼어 든 메시지 ${midTurn} · 알림 · 에이전트 메시지 · 예약 제외 ${sysQuiet} · 질문은 물음 · 표 밖 ${asked} · 답하면 닫힘 ${answered} · 질문 뒤 지시는 이어서 업무 ${follow} · 업무 차례만 표 요구 · 되풀이 금지 ${noRepeat} · 구어체 물음 · 조작 말 · 두 번 전송 (판정 ${kindOk} · 중복 ${dupQuiet} · 물음 차례 표 요구 없음 ${askTurns} · 조작 말 메모 ${ctl}) ${colloquial} · off ${off} · 훅 연결 ${wiredReq}`);
+    record('요청 장부 (요청마다 기록 · 후보 맥락 판정 · 답변 끝 표 검사 · kedovi requests · 알림 제외 · 물음)', recorded && candidates && ackQuiet && attached && short && secret && subQuiet && notTopic && set && tableOk && blocked && withTable && loopSafe && cli && noneQuiet && midTurn && sysQuiet && asked && answered && follow && noRepeat && colloquial && off && wiredReq,
+      `후보로 기록 ${recorded} · 후보 (표 붙여 넣기 · 같은 말 · 하던 일 계속은 새로 안 적음 ${noNew} · 안 정하면 되돌림 ${/"decision":"block"/.test(undecided)} · #번호로 물으면 통과 ${!/"decision":"block"/.test(askedNo)} · 응이면 접수 ${promoted} · merge ${merged} · 정하면 조용 ${decidedQuiet}) ${candidates} · 맞장구 제외 ${ackQuiet} · 짧은 승인은 직전 요청에 ${attached} · 두 번째부터 한 줄 ${short} · 비밀값 가림 ${!!secret} · 서브에이전트 조용 ${subQuiet} · 진행 중 작업으로 안 봄 ${notTopic} · set ${set} · 표 ${tableOk} · 표 없으면 막음 ${blocked} · 표 있으면 통과 ${withTable} · 루프 방지 ${loopSafe} · kedovi requests ${cli} · 열린 요청 없으면 조용 ${noneQuiet} · 끼어 든 메시지 ${midTurn} · 알림 · 에이전트 메시지 · 예약 제외 ${sysQuiet} · 질문은 물음 · 표 밖 ${asked} · 답하면 닫힘 ${answered} · 질문 뒤 지시는 이어서 업무 ${follow} · 업무 차례만 표 요구 · 되풀이 금지 ${noRepeat} · 구어체 물음 · 조작 말 · 두 번 전송 (판정 ${kindOk} · 중복 ${dupQuiet} · 물음 차례 표 요구 없음 ${askTurns} · 조작 말 메모 ${ctl}) ${colloquial} · off ${off} · 훅 연결 ${wiredReq}`);
   }
   // 답변 첫 줄 시각 (UserPromptSubmit): 기본 켜짐 · 팀 값 · 이 PC 값이 먼저 · kedovi timestamp · Claude 에만
   {

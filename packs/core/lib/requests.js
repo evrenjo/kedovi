@@ -3,7 +3,10 @@
  * 파일 = handoffs/<id>/topics/요청-목록.md (작업 기록 머리 형식. 상태: 기록 이라 진행 중 작업 · 완료 조건 점검에 잡히지 않는다)
  * 표 한 줄 = | 번호 | 받은 때 | 요청 | 맡은 에이전트 | 상태 | 진행 | 결과 |. 칸 안의 | 는 ¦ 로 바꿔 적는다 (진행 칸이 없는 옛 장부도 읽는다)
  * 진행(%) = 진행판에 맡은 에이전트와 같은 이름 · 「#번호」 로 시작하는 단위가 있으면 그 단위의 실측 예상으로 계산, 없으면 적은 값(set --progress). 완료 = 100
- * 상태: 접수 · 진행 · 완료 · 보류 · 취소 (업무) · 물음 → 답함 (질문). 열린 요청 = 완료 · 취소 · 답함이 아닌 것. 답변 끝 표는 업무만
+ * 상태: 후보 → 접수 · 진행 · 완료 · 보류 · 취소 (업무) · 합침 (열린 업무에 붙임) · 물음 → 답함 (질문 · 업무 아님). 열린 요청 = 완료 · 취소 · 답함 · 합침이 아닌 것. 답변 끝 표는 업무만
+ * 후보: 낱말로는 「배포까지 했는데 왜 멈춤?」(질문) 과 「배포해」(지시)를 못 가른다. 훅은 업무로 보이는 말을 후보로만 적고, 에이전트가 대화 맥락으로
+ *   그 차례 안에 정한다 (새 업무 → 접수 · 열린 업무를 잇는 말 → merge · 업무 아님 → 답함). 애매하면 「#n 새 작업으로 등록할까요?」 를 묻고, 사용자가 응 · ㅇㅋ 면 접수로 올린다
+ * 훅이 바로 거르는 것: 붙여 넣은 요청 표 · 열린 업무와 같은 말(시간 제한 없음) · 「하던 거 계속」 (새 일 말이 없으면 직전 업무에 붙임)
  * 적지 않는 것: 맞장구, 백그라운드 알림 · 다른 세션 · 에이전트 메시지 · 예약 실행 (사람이 보낸 말이 아님)
  * 질문(「얼마나 했어?」)은 물음으로 적고 답하면(Stop) 답함으로 닫는다. 질문 뒤 「그럼 고쳐줘」 · 「진행해」 면 그 질문을 이어 업무로 올린다
  * 조작 말(「일단 중단」 · 「그만」 · 「잠깐」)은 새 업무로 적지 않고 열린 직전 업무에 메모로 붙인다. 같은 말이 30초 안에 다시 오면 새 줄을 만들지 않는다
@@ -13,8 +16,9 @@ const fs = require('fs');
 const path = require('path');
 
 const NAME = '요청-목록';
-const STATUSES = ['접수', '진행', '완료', '보류', '취소', '물음', '답함'];
-const CLOSED = ['완료', '취소', '답함'];
+const STATUSES = ['후보', '접수', '진행', '완료', '보류', '취소', '합침', '물음', '답함'];
+const CLOSED = ['완료', '취소', '답함', '합침'];
+const CAND = '후보';
 const ASK = '물음';
 const FOLLOW_MS = 30 * 60000; // 질문 뒤 이만큼 안의 짧은 지시는 그 질문을 이어 업무로
 const DUP_MS = 30000; // 같은 말이 이 안에 다시 오면 한 건으로
@@ -68,7 +72,7 @@ function wrap(s, w, max = 2) {
 // 고정폭 표 열: 번호 · 상태 · 맡은 · 요청 · 진행 · 결과 (요청 · 결과는 세 줄까지 감싼다)
 const CB_COLS = [['번호', 4], ['상태', 4], ['맡은', 12], ['요청', 34], ['진행', 4], ['결과', 30]];
 const pctText = (r) => (r.pct == null || r.pct === '' ? '-' : `${r.pct}%`);
-function codeblock(rows, more) {
+function codeblock(rows, more, cands = 0) {
   const line = (cells) => cells.map((c, i) => (i === cells.length - 1 ? String(c).replace(/\s+$/, '') : c)).join(' ').replace(/\s+$/, '');
   const head = line(CB_COLS.map(([h, w], i) => (i === CB_COLS.length - 1 ? h : fit(h, w))));
   const rule = CB_COLS.map(([, w]) => '─'.repeat(w)).join(' ');
@@ -84,7 +88,7 @@ function codeblock(rows, more) {
         : [fit('', 4), fit('', 4), fit('', 12), fit(req[i] || '', 34), fit('', 4), res[i] || '']));
     }
   }
-  return ['```', head, rule, ...body, ...(more ? [`  … 앞선 열린 요청 ${more}건 (kedovi requests list)`] : []), '```'].join('\n');
+  return ['```', head, rule, ...body, ...(more ? [`  … 앞선 열린 요청 ${more}건 (kedovi requests list)`] : []), ...(cands ? [`  … 업무로 정하지 않은 후보 ${cands}건 (kedovi requests list)`] : []), '```'].join('\n');
 }
 const SUMMARY_MAX = 80;
 
@@ -101,6 +105,10 @@ const WORK_RE = /(?:해\s*(?:줘|주세요|주라|줄래|봐|보자)|하자|고�
 const ASK_VERB_RE = /(?:알아\s*(?:줘|봐|봐\s*줘|주세요|봐\s*주세요)|설명해\s*(?:줘|주세요|봐)|(?:알려|보여)\s*(?:줘|주세요))/g;
 // 물음 꼴: 물음표(문장 중간도) · 물음 어미 · 물음 낱말(얼마 · 어디 · 왜 · 궁금 …) · 「맞음 · 됨 · 되나 · 없나 · 있나 · 이상한데」 · 묻는 동사
 const ASK_RE = /[?？]|(?:나요|까요|니|냐|는지|인지|인가요?|던가|는가|죠|지요|ㄹ까|을까|일까|어때|어때요)\s*[.~]*$|(?:^|\s)(?:얼마|언제|어디|왜|뭐|뭔|무엇|몇|어떻게|어떤|어느|누가|혹시|궁금)|(?:맞음|맞나|맞아\?|됨|되나|돼나|없나|있나|않나|없냐|있냐|이상한데|이상해|이상하네)(?:\s|$|[.~!]|고)|알아\s*(?:줘|봐|주세요)|설명해\s*(?:줘|주세요|봐)|(?:알려|보여)\s*(?:줘|주세요)/;
+// 하던 일 계속: 새 일 말이 없으면 열린 직전 업무에 붙인다 (새 업무로 적지 않음)
+const CONT_RE = /(?:하던\s*(?:거|것|작업|일|대로)|원래\s*(?:하던|작업)|(?:계속|이어서)\s*(?:진행|해|하|작업))/;
+// 붙여 넣은 요청 표: 표 머리(번호 상태 맡은 요청 …) 나 ─ 줄이 섞인 말
+const PASTE_RE = /번호\s+상태\s+맡은\s+요청|\|\s*번호\s*\|\s*요청\s*\||─{4,}\s+─{4,}/;
 // 조작 말: 하던 일을 멈추거나 미루는 말. 새 업무가 아니라 열린 직전 업무의 메모
 const CTL_RE = /(?:중단|중지|멈춰|멈추|그만|잠깐|스톱|나중에|이따가?|stop|hold)/i;
 
@@ -120,7 +128,8 @@ function summarize(text) {
 }
 
 /**
- * 요청 종류: skip = 빈 것 · system = 사람이 보낸 말이 아님 · ack = 맞장구 · go = 직전 열린 요청에 붙임 · ctl = 조작 말(직전 업무에 메모) · ask = 물음 · new = 새 업무
+ * 요청 종류: skip = 빈 것 · system = 사람이 보낸 말이 아님 · paste = 붙여 넣은 요청 표 · ack = 맞장구 · go = 직전 열린 요청에 붙임 (짧은 승인 · 하던 일 계속)
+ *   · ctl = 조작 말(직전 업무에 메모) · ask = 물음 · new = 업무로 보이는 말 (후보로 적고 에이전트가 정한다)
  * 업무 말과 물음 꼴이 함께 있으면 업무 (묻는 동사 「알아줘 · 설명해줘」 는 업무 말로 치지 않는다)
  * meta = 훅 입력에 출처가 있으면 ({ origin: { kind }, prompt_source }) 그것을 먼저 본다
  */
@@ -132,9 +141,11 @@ function kindOf(text, meta = {}) {
   if (SYSTEM_RE.test(raw)) return 'system';
   const s = raw.replace(/<\/?[a-z_-]+(?:\s[^>]*)?>/gi, ' ').replace(/\s+/g, ' ').trim();
   if (!s) return 'skip';
+  if (PASTE_RE.test(raw)) return 'paste';
   if (s.length <= 20 && ACK_RE.test(s)) return 'ack';
   if (s.length <= 20 && GO_RE.test(s)) return 'go';
   const work = WORK_RE.test(s.replace(ASK_VERB_RE, ' '));
+  if (CONT_RE.test(s) && s.length <= 120 && !/(?:고치|만들|바꾸|추가하|넣|지우|빼)고\s/.test(s) && !WORK_RE.test(s.replace(ASK_VERB_RE, ' ').replace(CONT_RE, ' ').replace(/진행\s*해\s*(?:줘|주세요)?|해\s*(?:줘|주세요)/g, ' '))) return 'go';
   if (!work && CTL_RE.test(s) && s.length <= 80) return 'ctl';
   if (!work && ASK_RE.test(s)) return 'ask';
   return 'new';
@@ -182,7 +193,8 @@ function write(root, id, rows) {
 const isOpen = (r) => !CLOSED.includes(r.status);
 
 const isAsk = (r) => r.status === ASK || r.status === '답함';
-const isWork = (r) => !isAsk(r);
+const isCand = (r) => r.status === CAND;
+const isWork = (r) => !isAsk(r) && !isCand(r) && r.status !== '합침';
 
 /** 받은 때(MM-DD HH:MM) → ms (올해 기준, 미래면 작년) */
 function atMs(at, now = new Date()) {
@@ -210,7 +222,7 @@ function add(root, id, text, { agent = '메인', at = new Date(), status = '접�
 /** 열린 직전 업무에 짧은 승인을 붙인다 (접수면 진행으로, memo 면 상태는 그대로). 열린 업무가 없으면 null */
 function attach(root, id, text, { memo = false } = {}) {
   const rows = read(root, id);
-  const last = [...rows].reverse().find((r) => isOpen(r) && isWork(r));
+  const last = [...rows].reverse().find((r) => isOpen(r) && (isWork(r) || (memo && isCand(r)))); // 메모(조작 말)는 아직 정하지 않은 후보에도
   if (!last) return null;
   const note = summarize(text);
   if (!last.text.includes(`(+ ${note})`)) last.text = `${last.text} (+ ${note})`.slice(0, SUMMARY_MAX * 2);
@@ -231,25 +243,58 @@ function seenRecently(root, id, text, at) {
   return last.text === key && now - Number(last.at || 0) >= 0 && now - Number(last.at || 0) <= DUP_MS;
 }
 
-/** 요청 원문을 종류대로 적는다 → { kind, row } (meta = 훅 입력의 출처) */
+/** 요약을 견줄 모양 (공백 · 문장부호 무시) */
+const norm = (t) => String(t || '').replace(/\s*\(\+ .*$/, '').replace(/[\s.,!?~…]+/g, '');
+
+/**
+ * 요청 원문을 종류대로 적는다 → { kind, row } (meta = 훅 입력의 출처)
+ * kind: skip · ack · system · paste (안 적음) · dup (30초 안 같은 말) · again (열린 업무와 같은 말, 새로 안 적음) · promote (응 · ㅇㅋ 로 후보를 접수로)
+ *   · ctl · go (직전 업무에 붙임) · ask (물음) · new (후보)
+ */
 function record(root, id, text, opts = {}, meta = {}) {
   const kind = kindOf(text, meta);
-  if (['skip', 'ack', 'system'].includes(kind)) return { kind, row: null };
+  if (['skip', 'system', 'paste'].includes(kind)) return { kind, row: null };
   if (seenRecently(root, id, text, opts.at)) return { kind: 'dup', row: null };
+  const rows = read(root, id);
+  // 「등록할까요?」 뒤 응 · ㅇㅋ · 진행해: 가장 최근 줄이 후보면 접수로
+  const last = rows[rows.length - 1];
+  const shortGo = kind === 'go' && GO_RE.test(String(text || '').trim()); // 「하던 거 계속」 은 후보를 올리지 않는다
+  if ((kind === 'ack' || shortGo) && last && isCand(last) && (opts.at || new Date()).getTime() - atMs(last.at) <= FOLLOW_MS) {
+    last.status = '접수';
+    write(root, id, rows);
+    return { kind: 'promote', row: last };
+  }
+  if (kind === 'ack') return { kind, row: null };
   if (kind === 'ctl') return { kind, row: attach(root, id, text, { memo: true }) };
   if (kind === 'ask') return { kind, row: add(root, id, text, { ...opts, status: ASK }) };
-  const rows = read(root, id);
+  // 열린 업무 · 후보와 같은 말을 다시 보냄 (시간 제한 없음): 새로 적지 않는다
+  const same = rows.find((r) => isOpen(r) && !isAsk(r) && norm(r.text) === norm(summarize(text)));
+  if (same) return { kind: 'again', row: same };
   const q = recentAsk(rows);
   if (kind === 'go') {
-    // 질문에 대한 「진행해」 · 「그렇게 해줘」 는 그 질문을 업무로 올린다
-    if (q && !rows.some((r) => isOpen(r) && isWork(r))) return { kind: 'new', row: add(root, id, `${q.text} → ${summarize(text)}`, { ...opts, status: '진행' }) };
+    // 질문 뒤 「진행해」: 질문이 일로 이어진 것인지는 맥락으로 (후보)
+    if (q && !rows.some((r) => isOpen(r) && isWork(r))) return { kind: 'new', row: add(root, id, `${q.text} → ${summarize(text)}`, { ...opts, status: CAND }) };
     const row = attach(root, id, text);
     if (row) return { kind, row };
   }
   // 질문 바로 뒤 짧은 지시(「그럼 고쳐줘」)는 그 질문을 이어 적는다
   const s = summarize(text);
-  if (q && s.length <= 30) return { kind: 'new', row: add(root, id, `${q.text} → ${s}`, opts) };
-  return { kind: 'new', row: add(root, id, text, opts) };
+  if (q && s.length <= 30) return { kind: 'new', row: add(root, id, `${q.text} → ${s}`, { ...opts, status: CAND }) };
+  return { kind: 'new', row: add(root, id, text, { ...opts, status: CAND }) };
+}
+
+/** 후보(또는 열린 요청) from 을 열린 업무 to 에 붙인다 → 붙인 업무 (못 하면 null) */
+function merge(root, id, from, to) {
+  const rows = read(root, id);
+  const a = rows.find((r) => r.no === Number(from));
+  const b = rows.find((r) => r.no === Number(to));
+  if (!a || !b || a === b || !isOpen(a) || !isOpen(b) || !isWork(b)) return null;
+  const note = a.text.replace(/\s*\(\+ .*$/, '');
+  if (!b.text.includes(`(+ ${note})`)) b.text = `${b.text} (+ ${note})`.slice(0, SUMMARY_MAX * 2);
+  a.status = '합침';
+  a.result = `→ #${b.no}`;
+  write(root, id, rows);
+  return b;
 }
 
 /** 답한 물음을 닫는다 (Stop). 닫은 수 */
@@ -317,10 +362,12 @@ function withPct(rows, { units, now = Date.now() } = {}) {
 function table(rows, max = 12, format = 'codeblock', opts = {}) {
   const open = withPct(rows.filter((r) => isOpen(r) && isWork(r)), opts);
   if (!open.length) return '';
+  const cands = rows.filter(isCand).length;
   const shown = open.slice(-max);
-  if (format !== 'markdown') return codeblock(shown, open.length - shown.length);
+  if (format !== 'markdown') return codeblock(shown, open.length - shown.length, cands);
   return [TABLE_HEAD, '|---|---|---|---|---|---|', ...shown.map((r) => `| ${r.no} | ${cell(r.text)} | ${cell(r.agent)} | ${cell(r.status)} | ${pctText(r)} | ${cell(r.result) || '-'} |`),
-    ...(open.length > shown.length ? [`| … | 앞선 열린 요청 ${open.length - shown.length}건 (kedovi requests list) | | | | |`] : [])].join('\n');
+    ...(open.length > shown.length ? [`| … | 앞선 열린 요청 ${open.length - shown.length}건 (kedovi requests list) | | | | |`] : []),
+    ...(cands ? [`| … | 업무로 정하지 않은 후보 ${cands}건 (kedovi requests list) | | | | |`] : [])].join('\n');
 }
 
-module.exports = { ASK, SYSTEM_RE, DUP_MS, seenRecently, isAsk, isWork, closeAsks, recentAsk, NAME, STATUSES, CLOSED, HEAD, TABLE_HEAD, TABLE_RE, FORMATS, formatOf, cols, fit, wrap, withPct, unitPct, unitOf, fileOf, summarize, kindOf, read, write, isOpen, add, attach, record, set, table };
+module.exports = { CAND, isCand, merge, ASK, SYSTEM_RE, DUP_MS, seenRecently, isAsk, isWork, closeAsks, recentAsk, NAME, STATUSES, CLOSED, HEAD, TABLE_HEAD, TABLE_RE, FORMATS, formatOf, cols, fit, wrap, withPct, unitPct, unitOf, fileOf, summarize, kindOf, read, write, isOpen, add, attach, record, set, table };

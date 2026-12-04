@@ -3,9 +3,12 @@
 /*
  * 까닭: 진행판(kedovi team board)은 리더 단위만 보여서, 대화가 오가면 사용자가 말한 일이 반영됐는지 · 끝났는지 안 보인다.
  * 장부 = handoffs/<id>/topics/요청-목록.md (lib/requests.js). 상태 갱신 = kedovi requests set <번호> --status … --agent … --progress … --result …
- * UserPromptSubmit (메인): 요청을 적고 번호를 알린다. 맞장구(응 · 고마워) · 백그라운드 알림 · 다른 세션 · 에이전트 메시지는 적지 않고, 질문은 물음으로(답하면 Stop 이 닫음), 짧은 승인(진행해 · 배포해줘)은 열린 직전 요청에 붙인다, 조작 말(일단 중단 · 그만 · 잠깐)은 직전 업무에 메모로, 30초 안에 같은 말이 다시 오면 적지 않는다.
+ * UserPromptSubmit (메인): 업무로 보이는 말을 후보로 적고 번호를 알린다. 에이전트가 그 차례 안에 맥락으로 정한다 (접수 · merge · 답함, 애매하면 「#n 등록할까요?」 → 응이면 접수).
+ *   맞장구(응 · 고마워) · 백그라운드 알림 · 다른 세션 · 에이전트 메시지 · 붙여 넣은 요청 표는 적지 않고, 질문은 물음으로(답하면 Stop 이 닫음), 짧은 승인(진행해 · 배포해줘) · 「하던 거 계속」 은 열린 직전 요청에 붙인다,
+ *   조작 말(일단 중단 · 그만 · 잠깐)은 직전 업무에 메모로, 열린 요청과 같은 말 · 30초 안에 같은 말은 새로 적지 않는다.
  *   안내 문장은 세션 첫 요청과 30분마다, 그 사이는 번호만 한 줄
- * Stop (메인): 이번 요청 중 끼어 든 메시지(hooks/mid-turn-messages.js 와 같은 방식)도 적는다. 표 검사는 이번 차례에 업무 요청(새 요청 · 이어 붙인 승인 · 끼어 든 업무)이 있을 때만.
+ * Stop (메인): 이번 요청 중 끼어 든 메시지(hooks/mid-turn-messages.js 와 같은 방식)도 적는다. 이번 차례 후보를 정하지도 묻지도(답에 #번호) 않았으면 한 번 되돌린다.
+ *   표 검사는 이번 차례에 업무가 생겼을 때만 (후보를 업무로 정함 · 이어 붙인 승인 · 같은 말 · 응으로 올림).
  *   열린 요청(완료 · 취소 아님)이 있는데 마지막 답변에 요청 표(코드 블록 고정폭 머리 「번호 상태 맡은 요청 결과」 + ─ 줄, 또는 마크다운 머리 「| 번호 | 요청 | … 상태 … |」)가 없으면 한 번 되돌려 붙이게 한다 (stop_hook_active 면 통과)
  * 수준 agents.enforce.requestLedger: block(기본, 기록 + 표 검사) · warn(기록만) · off(아무것도 안 함). 팀원 · 서브에이전트에서는 돌지 않는다
  */
@@ -38,41 +41,62 @@ if (require.main === module) {
     if (ev === 'UserPromptSubmit') {
       const r = L.record(ROOT, id, input.prompt, {}, input);
       if (r.kind === 'dup') return; // 같은 말이 30초 안에 다시 옴: 앞 차례 기록 그대로
-      // 이번 차례의 요청 종류: Stop 이 표를 요구할지 본다 (업무 요청 · 이어 붙인 승인일 때만. 물음 · 조작 말은 요구하지 않음)
-      if (sid) { const tf = path.join(stateDir(ROOT), `${sid}.reqturn.json`); save(tf, { kind: r.kind, at: Date.now() }); }
+      // 이번 차례의 요청 종류 · 후보 번호: Stop 이 후보 판정 · 표를 요구할지 본다
+      if (sid) { const tf = path.join(stateDir(ROOT), `${sid}.reqturn.json`); save(tf, { kind: r.kind, nos: r.kind === 'new' && r.row ? [r.row.no] : [], at: Date.now() }); }
       if (!r.row) return;
       if (r.kind === 'ctl') return context(`📋 조작 말: 새 업무로 적지 않고 직전 요청 #${r.row.no} 에 메모로 붙임 (상태는 사용자 말대로 kedovi requests set ${r.row.no} --status 보류 등)`);
       if (r.kind === 'ask') return context(`📋 물음 #${r.row.no} (업무 표에 올리지 않음. 답하면 닫힘. 이 물음이 고칠 일로 이어지면 다음 요청이 업무로 올린다)`);
+      if (r.kind === 'again') return context(`📋 열린 요청 #${r.row.no} 과 같은 말: 새로 적지 않음 (그 요청을 이어서)`);
+      if (r.kind === 'promote') return context(`📋 후보 #${r.row.no} 을 업무로 등록 (접수). 맡기면 kedovi requests set ${r.row.no} --agent <맡은 에이전트> --status 진행`);
       const st = sid ? path.join(stateDir(ROOT), `${sid}.requests.json`) : null;
       const seen = st ? readJson(st, {}) : {};
-      const what = r.kind === 'go' ? `직전 요청 #${r.row.no} 에 이어 붙임` : `요청 #${r.row.no} 로 기록`;
-      if (st && seen.at && Date.now() - seen.at < 30 * 60000) return context(`📋 ${what} (kedovi requests)`);
-      if (st) save(st, { at: Date.now() });
-      return context(`📋 ${what} (장부 handoffs/${id}/topics/${L.NAME}.md). 맡기면 kedovi requests set ${r.row.no} --agent <맡은 에이전트> --status 진행 (진행판 단위 이름을 맡은 에이전트나 「#${r.row.no} …」 로 하면 진행 % 가 저절로, 아니면 단계마다 --progress <0~100>), 끝나면 --status 완료 --result "<결과 한 줄>" (보류 · 취소도). 열린 요청이 있으면 답변 끝에 kedovi requests table 의 표를 그대로 붙인다 (${L.formatOf(ROOT) === 'markdown' ? `마크다운 표, 머리 ${L.TABLE_HEAD}` : '코드 블록 안 고정폭 표: 번호 · 상태 · 맡은 · 요청 · 진행 · 결과, 머리 아래 ─ 줄'})`);
+      const brief = st && seen.at && Date.now() - seen.at < 30 * 60000;
+      if (st && !brief) save(st, { at: Date.now() });
+      if (r.kind === 'go') return context(brief ? `📋 직전 요청 #${r.row.no} 에 이어 붙임 (kedovi requests)` : `📋 직전 요청 #${r.row.no} 에 이어 붙임 (장부 handoffs/${id}/topics/${L.NAME}.md). ${howTo(ROOT, r.row.no)}`);
+      const n = r.row.no;
+      const open = L.read(ROOT, id).filter((x) => L.isOpen(x) && L.isWork(x)).slice(-8).map((x) => `#${x.no} ${x.text.slice(0, 30)}`).join(' · ');
+      const decide = `새 업무 → kedovi requests set ${n} --status 접수 · 열린 업무를 잇거나 다시 말한 것 → kedovi requests merge ${n} <업무 번호> · 업무 아님(질문 · 상태 확인 · 하던 일 계속) → kedovi requests set ${n} --status 답함`;
+      if (brief) return context(`📋 후보 #${n}: 이번 차례 안에 맥락으로 정한다 (${decide})${open ? `. 열린 업무: ${open}` : ''}`);
+      return context(`📋 후보 #${n} 로 기록 (장부 handoffs/${id}/topics/${L.NAME}.md). 업무인지 낱말로는 못 가르니 이번 차례 안에 대화 맥락으로 정한다: ${decide}. 애매하면 묻지 말고 넘기지도 말고 답 끝에 「#${n} 새 작업으로 등록할까요?」 한 줄만 묻는다 (사용자가 응 · ㅇㅋ 면 접수로 올라감)${open ? `. 열린 업무: ${open}` : ''}. ${howTo(ROOT, n)}`);
     }
 
     if (ev !== 'Stop') return;
-    let midWork = false;
+    const turnFile = sid ? path.join(stateDir(ROOT), `${sid}.reqturn.json`) : null;
+    const turn = turnFile ? readJson(turnFile, {}) : {};
+    const nos = [...(turn.nos || [])];
     // 끼어 든 메시지도 적는다 (이미 적은 것은 delivery id 로 건너뜀)
+    let midGo = false;
     if (input.transcript_path && sid) {
       let mids = [];
       try { mids = require('./mid-turn-messages').midTurn(input.transcript_path); } catch { /* 옛 훅 */ }
       const f = path.join(stateDir(ROOT), `${sid}.reqmid.json`);
       const done = readJson(f, []);
       const fresh = mids.filter((m) => !done.includes(m.id));
-      for (const m of fresh) { const k = L.record(ROOT, id, m.text).kind; if (k === 'new' || k === 'go') midWork = true; }
+      for (const m of fresh) { const k = L.record(ROOT, id, m.text); if (k.kind === 'new' && k.row) nos.push(k.row.no); if (['go', 'again', 'promote'].includes(k.kind)) midGo = true; }
       if (fresh.length) save(f, [...done, ...fresh.map((m) => m.id)].slice(-200));
+      if (turnFile && nos.length !== (turn.nos || []).length) save(turnFile, { ...turn, nos });
     }
     L.closeAsks(ROOT, id); // 답한 물음은 닫는다
     if (lv !== 'block' || input.stop_hook_active) return;
-    // 질문 · 맞장구 · 백그라운드 알림 · 셸 출력 차례에는 표를 요구하지 않는다 (매번 표를 붙이게 하면 답이 되풀이된다)
-    const turn = sid ? readJson(path.join(stateDir(ROOT), `${sid}.reqturn.json`), {}) : {};
-    if (!midWork && turn.kind && !['new', 'go'].includes(turn.kind)) return;
     const rows = L.read(ROOT, id);
+    const msg = String(input.last_assistant_message || '');
+    // 이번 차례 후보를 정하지도 묻지도(답에 #번호) 않았으면 한 번 되돌린다
+    const pending = rows.filter((r) => nos.includes(r.no) && L.isCand(r) && !new RegExp(`#${r.no}(?!\\d)`).test(msg));
+    // 표는 이번 차례에 업무가 생겼을 때만 (후보를 업무로 정함 · 이어 붙인 승인 · 같은 말 · 응으로 올림). 질문 · 알림 차례에 매번 붙이면 답이 되풀이된다
+    const work = midGo || ['go', 'again', 'promote'].includes(turn.kind) || rows.some((r) => nos.includes(r.no) && L.isOpen(r) && L.isWork(r));
     const t = L.table(rows, 12, L.formatOf(ROOT));
-    if (!t || L.TABLE_RE.test(String(input.last_assistant_message || ''))) return;
-    block(`열린 요청 ${rows.filter((r) => L.isOpen(r) && L.isWork(r)).length}건이 있는데 답변 끝에 요청 표가 없습니다. 끝난 것 · 맡긴 것은 먼저 상태를 고치고(kedovi requests set <번호> --status 완료|진행|보류|취소 --agent … --result "…"), 답변 끝에 아래 표(kedovi requests table)를 붙여 끝낸다. 끄기: kedovi team-mode enforce req off\n\n${t}`);
+    const needTable = work && t && !L.TABLE_RE.test(msg);
+    if (!pending.length && !needTable) return;
+    const parts = [];
+    if (pending.length) parts.push(`후보 ${pending.map((r) => `#${r.no} 「${r.text.slice(0, 40)}」`).join(' · ')} 를 정하지 않았습니다. 대화 맥락으로 정한다: 새 업무 → kedovi requests set <번호> --status 접수 · 열린 업무를 잇는 말 → kedovi requests merge <번호> <업무 번호> · 업무 아님 → --status 답함. 애매하면 답 끝에 「#<번호> 새 작업으로 등록할까요?」 한 줄`);
+    if (needTable) parts.push(`열린 요청 ${rows.filter((r) => L.isOpen(r) && L.isWork(r)).length}건이 있는데 답변 끝에 요청 표가 없습니다. 끝난 것 · 맡긴 것은 먼저 상태를 고치고(kedovi requests set <번호> --status 완료|진행|보류|취소 --agent … --result "…"), 답변 끝에 아래 표(kedovi requests table)를 붙여 끝낸다`);
+    block(`${parts.join('\n')}. 끄기: kedovi team-mode enforce req off${needTable ? `\n\n${t}` : ''}`);
   });
+}
+
+/** 상태 고치는 법 한 줄 */
+function howTo(ROOT, no) {
+  return `맡기면 kedovi requests set ${no} --agent <맡은 에이전트> --status 진행 (진행판 단위 이름을 맡은 에이전트나 「#${no} …」 로 하면 진행 % 가 저절로, 아니면 단계마다 --progress <0~100>), 끝나면 --status 완료 --result "<결과 한 줄>" (보류 · 취소도). 열린 업무가 있으면 답변 끝에 kedovi requests table 의 표를 그대로 붙인다 (${L.formatOf(ROOT) === 'markdown' ? `마크다운 표, 머리 ${L.TABLE_HEAD}` : '코드 블록 안 고정폭 표: 번호 · 상태 · 맡은 · 요청 · 진행 · 결과, 머리 아래 ─ 줄'})`;
 }
 
 module.exports = { level };
