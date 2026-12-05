@@ -9,6 +9,7 @@
  *   name <목소리>                            목소리 (macOS: say -v '?' 의 한국어 목소리, 기본 Yuna)
  *   rate <80~400>|off                       속도 (낱말/분, off = 기본 속도)
  *   prefix on|off                            읽기 앞에 워크스페이스 이름 (여러 세션 구분)
+ *   tail <0~3000>|off                        글 끝 무음 ms (기본 700, off = 0). 블루투스 스피커 · 이어폰이 마지막 음절을 자르면 늘린다
  *   test [글]                                지금 읽어 보기
  * 텔레그램 음성 파일(kedovi notify my voice)과 따로다. 끝 코드: 0 = 됨 · 1 = 인자 · 읽지 못함
  */
@@ -40,7 +41,7 @@ function status() {
   const sid = sessionId();
   console.log(`스피커 음성 보고 (이 PC, 세션마다 켬 · 기본 꺼짐)`);
   console.log(`  범위     ${s.scope} (${S.SCOPE_LABEL[s.scope]})`);
-  console.log(`  목소리   ${s.name}${s.rate ? ` · 속도 ${s.rate}` : ''}${s.prefix ? ' · 앞에 워크스페이스 이름' : ''}`);
+  console.log(`  목소리   ${s.name}${s.rate ? ` · 속도 ${s.rate}` : ''}${s.prefix ? ' · 앞에 워크스페이스 이름' : ''} · 끝 무음 ${s.tail ? `${s.tail}ms` : '없음'}`);
   console.log(`  켜진 세션 ${S.onCount(ROOT)}개${sid ? ` · 이 세션 ${S.isOn(ROOT, sid) ? '켜짐' : '꺼짐'}` : ''}`);
   console.log(`  읽는 도구 ${S.player() || '없음 (macOS say · espeak-ng)'}`);
   console.log('켜기 · 끄기: 채팅에 「스피커 켜」 · 「스피커 꺼」 (또는 kedovi voice here on|off). 텔레그램 음성 파일은 따로: kedovi notify my voice');
@@ -76,6 +77,11 @@ else if (cmd === 'here') {
   if (!['on', 'off'].includes(arg)) die('사용: kedovi voice prefix on|off');
   setSpeaker({ prefix: arg === 'on' });
   console.log(`✔ 앞에 워크스페이스 이름: ${arg === 'on' ? '읽음' : '안 읽음'}`);
+} else if (cmd === 'tail') {
+  const n = arg === 'off' ? 0 : Number(arg);
+  if (!(Number.isInteger(n) && n >= 0 && n <= 3000)) die('사용: kedovi voice tail <0~3000>|off (글 끝 무음 ms, 기본 700)');
+  setSpeaker({ tail: n });
+  console.log(`✔ 끝 무음: ${n ? `${n}ms` : '없음'}`);
 } else if (cmd === 'test') {
   const s = S.settingsOf(ROOT);
   const text = pos.slice(1).join(' ') || `음성 보고 시험입니다. 목소리는 ${s.name} 입니다.`;
@@ -83,6 +89,6 @@ else if (cmd === 'here') {
   if (!r.ok) die(r.error);
   console.log('🔊 읽는 중 (다른 세션이 읽고 있으면 끝난 뒤에)');
 } else {
-  console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(3, 13).map((l) => l.replace(/^ \* ?/, '')).join('\n'));
+  console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(3, 14).map((l) => l.replace(/^ \* ?/, '')).join('\n'));
   process.exit(1);
 }

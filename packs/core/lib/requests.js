@@ -2,7 +2,8 @@
 /*
  * 파일 = handoffs/<id>/topics/요청-목록.md (작업 기록 머리 형식. 상태: 기록 이라 진행 중 작업 · 완료 조건 점검에 잡히지 않는다)
  * 표 한 줄 = | 번호 | 받은 때 | 요청 | 맡은 에이전트 | 상태 | 진행 | 결과 |. 칸 안의 | 는 ¦ 로 바꿔 적는다 (진행 칸이 없는 옛 장부도 읽는다)
- * 진행(%) = 진행판에 맡은 에이전트와 같은 이름 · 「#번호」 로 시작하는 단위가 있으면 그 단위의 실측 예상으로 계산, 없으면 적은 값(set --progress). 완료 = 100
+ * 진행(%) = 이 요청의 진행판 단위들(단위의 요청 번호 · 맡은 에이전트와 같은 이름 · 「#번호」 로 시작)을 합쳐 계산 (끝난 단위 = 100, 단위마다 같은 몫, 여럿이면 끝난 단위/전체와 함께 「1/5 42%」),
+ *   단위가 없으면 적은 값(set --progress, 적은 시각과 함께 「40 · 12-05 10:30」). 완료 = 100. 30분 넘게 진행판 소식 · 진행 갱신이 없으면 결과 앞에 「갱신 없음 n분」
  * 상태: 후보 → 접수 · 진행 · 완료 · 보류 · 취소 (업무) · 합침 (열린 업무에 붙임) · 물음 → 답함 (질문 · 업무 아님). 열린 요청 = 완료 · 취소 · 답함 · 합침이 아닌 것. 답변 끝 표는 업무만
  * 후보: 낱말로는 「배포까지 했는데 왜 멈춤?」(질문) 과 「배포해」(지시)를 못 가른다. 훅은 업무로 보이는 말을 후보로만 적고, 에이전트가 대화 맥락으로
  *   그 차례 안에 정한다 (새 업무 → 접수 · 열린 업무를 잇는 말 → merge · 업무 아님 → 답함). 애매하면 「#n 새 작업으로 등록할까요?」 를 묻고, 사용자가 응 · ㅇㅋ 면 접수로 올린다
@@ -70,8 +71,10 @@ function wrap(s, w, max = 2) {
   return out.map((l, i) => (i === out.length - 1 ? fit(l, w).replace(/\s+$/, '') : l));
 }
 // 고정폭 표 열: 번호 · 상태 · 맡은 · 요청 · 진행 · 결과 (요청 · 결과는 세 줄까지 감싼다)
-const CB_COLS = [['번호', 4], ['상태', 4], ['맡은', 12], ['요청', 34], ['진행', 4], ['결과', 30]];
-const pctText = (r) => (r.pct == null || r.pct === '' ? '-' : `${r.pct}%`);
+const CB_COLS = [['번호', 4], ['상태', 4], ['맡은', 12], ['요청', 34], ['진행', 9], ['결과', 30]];
+const pctText = (r) => (r.pct == null || r.pct === '' ? '-' : `${r.units ? `${r.units} ` : ''}${r.pct}%`);
+const resultText = (r) => `${r.stale ? `갱신 없음 ${r.stale >= 120 ? `${Math.floor(r.stale / 60)}시간` : `${r.stale}분`} · ` : ''}${r.result || (r.stale ? '' : '-')}`.replace(/ · $/, '');
+const STALE_MIN = 30;
 function codeblock(rows, more, cands = 0) {
   const line = (cells) => cells.map((c, i) => (i === cells.length - 1 ? String(c).replace(/\s+$/, '') : c)).join(' ').replace(/\s+$/, '');
   const head = line(CB_COLS.map(([h, w], i) => (i === CB_COLS.length - 1 ? h : fit(h, w))));
@@ -80,12 +83,12 @@ function codeblock(rows, more, cands = 0) {
   const body = [];
   for (const r of rows) {
     const req = wrap(r.text, W['요청'], 3);
-    const res = wrap(r.result || '-', W['결과'], 3);
+    const res = wrap(resultText(r) || '-', W['결과'], 3);
     const n = Math.max(req.length, res.length);
     for (let i = 0; i < n; i++) {
       body.push(line(i === 0
-        ? [`${String(r.no).padStart(3)} `.slice(0, 4).padEnd(4), fit(r.status, 4), fit(r.agent, 12), fit(req[0], 34), fit(pctText(r), 4), res[0]]
-        : [fit('', 4), fit('', 4), fit('', 12), fit(req[i] || '', 34), fit('', 4), res[i] || '']));
+        ? [`${String(r.no).padStart(3)} `.slice(0, 4).padEnd(4), fit(r.status, 4), fit(r.agent, 12), fit(req[0], 34), fit(pctText(r), 9), res[0]]
+        : [fit('', 4), fit('', 4), fit('', 12), fit(req[i] || '', 34), fit('', 9), res[i] || '']));
     }
   }
   return ['```', head, rule, ...body, ...(more ? [`  … 앞선 열린 요청 ${more}건 (kedovi requests list)`] : []), ...(cands ? [`  … 업무로 정하지 않은 후보 ${cands}건 (kedovi requests list)`] : []), '```'].join('\n');
@@ -161,8 +164,8 @@ function read(root, id) {
     if (!m) continue;
     const c = m[2].split('|').map((x) => x.trim());
     const withPct = c.length >= 6; // 진행 칸이 생기기 전 장부는 5칸
-    const pct = withPct && /^\d{1,3}$/.test(c[4]) ? Math.min(100, Number(c[4])) : null;
-    out.push({ no: Number(m[1]), at: c[0] || '', text: c[1] || '', agent: c[2] || '', status: c[3] || '접수', progress: pct, result: (withPct ? c[5] : c[4]) || '' });
+    const pm = withPct ? /^(\d{1,3})(?:\s*·\s*(\d{2}-\d{2} \d{2}:\d{2}))?$/.exec(c[4]) : null;
+    out.push({ no: Number(m[1]), at: c[0] || '', text: c[1] || '', agent: c[2] || '', status: c[3] || '접수', progress: pm ? Math.min(100, Number(pm[1])) : null, progressAt: pm && pm[2] ? pm[2] : '', result: (withPct ? c[5] : c[4]) || '' });
   }
   return out.sort((a, b) => a.no - b.no);
 }
@@ -184,7 +187,7 @@ function write(root, id, rows) {
     '',
     HEAD,
     '|---|---|---|---|---|---|---|',
-    ...rows.map((r) => `| ${r.no} | ${cell(r.at)} | ${cell(r.text)} | ${cell(r.agent)} | ${cell(r.status)} | ${r.progress == null ? '' : r.progress} | ${cell(r.result)} |`),
+    ...rows.map((r) => `| ${r.no} | ${cell(r.at)} | ${cell(r.text)} | ${cell(r.agent)} | ${cell(r.status)} | ${r.progress == null ? '' : `${r.progress}${r.progressAt ? ` · ${r.progressAt}` : ''}`} | ${cell(r.result)} |`),
     '',
   ].join('\n');
   fs.writeFileSync(f, body);
@@ -312,7 +315,7 @@ function set(root, id, no, patch) {
   const r = rows.find((x) => x.no === Number(no));
   if (!r) return null;
   for (const k of ['status', 'agent', 'result']) if (patch[k] !== undefined) r[k] = String(patch[k]);
-  if (patch.progress !== undefined) r.progress = patch.progress === null || patch.progress === '' ? null : Math.max(0, Math.min(100, Math.round(Number(patch.progress)) || 0));
+  if (patch.progress !== undefined) { r.progress = patch.progress === null || patch.progress === '' ? null : Math.max(0, Math.min(100, Math.round(Number(patch.progress)) || 0)); r.progressAt = r.progress == null ? '' : stamp(); }
   write(root, id, rows);
   return r;
 }
@@ -338,23 +341,41 @@ function unitPct(u, now = Date.now()) {
   return Math.max(1, Math.min(99, Math.round(pct * 100)));
 }
 
-/** 진행판 단위 중 이 요청의 것: 이름이 맡은 에이전트와 같거나(대소문자 · 공백 무시) 「#번호」 · 「번호 」 로 시작 */
-function unitOf(r, units) {
+/** 진행판 단위 중 이 요청의 것들: 단위의 요청 번호(req)가 같거나 · 이름이 「#번호」 · 「번호 」 로 시작하거나 · 이름이 맡은 에이전트와 같음(대소문자 · 공백 무시) */
+function unitsOf(r, units) {
   const norm = (x) => String(x || '').toLowerCase().replace(/[\s_]+/g, '-');
   const a = norm(r.agent);
   const no = new RegExp(`^#?${r.no}(?:\\b|[\\s:·-])`);
-  return units.find((u) => no.test(String(u.unit || ''))) || (a && a !== '메인' ? units.find((u) => norm(u.unit) === a) : null) || null;
+  return (units || []).filter((u) => Number(u.req) === r.no || no.test(String(u.unit || '')) || (a && a !== '메인' && norm(u.unit) === a));
 }
+/** 첫 단위 (옛 호출용) */
+const unitOf = (r, units) => unitsOf(r, units)[0] || null;
 
-/** 행마다 보일 진행 % (pct): 완료 100 · 진행판 계산 · 적은 값 순 */
+/**
+ * 행마다 보일 진행: pct (%) · units (여럿이면 끝난 단위/전체 「1/5」) · stale (진행판 소식 · 진행 갱신 없이 지난 분, 30분 넘을 때만).
+ * 단위가 여럿이면 단위마다 같은 몫 (끝난 단위 100, 모르는 단위 0). 단위가 없으면 적은 값
+ */
 function withPct(rows, { units, now = Date.now() } = {}) {
   let us = units;
   if (!us) { try { us = require('../bin/lead-board').units(); } catch { us = []; } }
   return rows.map((r) => {
     if (r.status === '완료') return { ...r, pct: 100 };
-    const u = unitOf(r, us || []);
-    const auto = u ? unitPct(u, now) : null;
-    return { ...r, pct: auto != null ? auto : r.progress != null ? r.progress : null };
+    const mine = unitsOf(r, us || []);
+    const pcts = mine.map((u) => unitPct(u, now));
+    let pct = null;
+    let label = '';
+    let stale = 0;
+    if (mine.length && pcts.some((x) => x != null)) {
+      pct = Math.round(pcts.reduce((a, x) => a + (x || 0), 0) / mine.length);
+      if (mine.length > 1) label = `${mine.filter((u) => u.endedAt && u.end === '완료').length}/${mine.length}`; // 끝난 단위/전체
+      const open = mine.filter((u) => !u.endedAt);
+      const last = Math.max(...open.map((u) => u.updatedAt || 0));
+      if (open.length && last > 0) stale = Math.floor((now - last) / 60000);
+    } else if (r.progress != null) {
+      pct = r.progress;
+      if (r.progressAt && r.status === '진행') stale = Math.floor((now - atMs(r.progressAt, new Date(now))) / 60000);
+    }
+    return { ...r, pct, units: label, stale: stale >= STALE_MIN && r.status === '진행' ? stale : 0 };
   });
 }
 
@@ -365,9 +386,9 @@ function table(rows, max = 12, format = 'codeblock', opts = {}) {
   const cands = rows.filter(isCand).length;
   const shown = open.slice(-max);
   if (format !== 'markdown') return codeblock(shown, open.length - shown.length, cands);
-  return [TABLE_HEAD, '|---|---|---|---|---|---|', ...shown.map((r) => `| ${r.no} | ${cell(r.text)} | ${cell(r.agent)} | ${cell(r.status)} | ${pctText(r)} | ${cell(r.result) || '-'} |`),
+  return [TABLE_HEAD, '|---|---|---|---|---|---|', ...shown.map((r) => `| ${r.no} | ${cell(r.text)} | ${cell(r.agent)} | ${cell(r.status)} | ${pctText(r)} | ${cell(resultText(r)) || '-'} |`),
     ...(open.length > shown.length ? [`| … | 앞선 열린 요청 ${open.length - shown.length}건 (kedovi requests list) | | | | |`] : []),
     ...(cands ? [`| … | 업무로 정하지 않은 후보 ${cands}건 (kedovi requests list) | | | | |`] : [])].join('\n');
 }
 
-module.exports = { CAND, isCand, merge, ASK, SYSTEM_RE, DUP_MS, seenRecently, isAsk, isWork, closeAsks, recentAsk, NAME, STATUSES, CLOSED, HEAD, TABLE_HEAD, TABLE_RE, FORMATS, formatOf, cols, fit, wrap, withPct, unitPct, unitOf, fileOf, summarize, kindOf, read, write, isOpen, add, attach, record, set, table };
+module.exports = { CAND, isCand, merge, ASK, SYSTEM_RE, DUP_MS, seenRecently, isAsk, isWork, closeAsks, recentAsk, NAME, STATUSES, CLOSED, HEAD, TABLE_HEAD, TABLE_RE, FORMATS, formatOf, cols, fit, wrap, withPct, unitPct, unitOf, unitsOf, fileOf, summarize, kindOf, read, write, isOpen, add, attach, record, set, table };

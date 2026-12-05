@@ -143,6 +143,7 @@ flowchart TD
   | +30 (또는 90% 이상이면서 앞섬) | 절약 | 상한 3분의 1, `implementer-deep` 밖의 Opus 호출(리더 포함)은 Sonnet 으로 바꿔 띄움 |
 
 - **맥락 교체**: 리더 · 팀원의 맥락이 `vars.team.memberContextK`(기본 200K 토큰)나 맥락 창의 `vars.session.renewContextPct`(기본 70)% 중 작은 값을 넘으면 훅이 인계 파일 틀(`.agents/reports/<날짜>/<시각>-handoff-<역할>.md`, 작업 폴더 · 브랜치 · 바뀐 파일 · 진행판 단계를 채움)을 만들고 인계를 알린다. 큰 맥락은 호출마다 다시 읽혀 주간 한도를 빠르게 쓴다.
+- **GPT(Codex) 맥락 창 · 자동 압축**: 게이트웨이 모델 목록의 맥락 길이(`kedovi ai refresh` 가 받음)로 Codex 팀원 파일 · `kedovi start --codex` · 위임 실행에 맥락 창과 자동 압축 기준(맥락의 `vars.codex.compactPct`, 기본 90%)을 넣는다. 전역 Codex 설정에 작은 압축 기준(예 18만)이 남아 있으면 긴 맥락 모델도 10~15분마다 압축 · 교대하기 때문이다. 팀이 `vars.codex.contextWindow` 를 정하면 커밋되는 Codex 프로젝트 설정에도 들어가 모든 PC 가 같게 쓴다. 전역 값이 모델 맥락보다 크게 낮으면 `kedovi doctor` 가 알린다.
 - **상한 확인**: `kedovi models limits` 가 실제 적용 값과 정한 곳(프로필 · 팀 직접 값 · 이 PC 직접 값 · 요금제)을 보여 준다. 프로필을 올렸는데 예전에 넣어 둔 `agents.limits` 가 더 낮으면 `kedovi models profile` 이 알리고 화면이면 지울지 묻는다. 지우기: `kedovi models limits clear [--team]`.
 - **같은 repo**: 리더마다 `kedovi worktree add <repo> <단위>` 로 작업 폴더(`.worktrees/<repo>/<단위>/`, 로컬 임시 브랜치)를 주고, 끝나면 메인이 `kedovi worktree merge` 로 본 작업 트리에 커밋하지 않은 변경으로 옮긴다. 통합 브랜치 직접 운영이어도 쓸 수 있다 (임시 브랜치는 이 PC 에만 있다). `git worktree add` 로 repo 옆(`repos/<repo>-wt/`)에 만들면 훅이 막고, 남은 작업 폴더는 `kedovi worktree clean` 이 정리한다.
 - **진행 보기**: `kedovi team` 현황의 「지금 도는 에이전트」 줄 (작업 리더 수 · 리더별 팀원 수).

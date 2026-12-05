@@ -1156,6 +1156,9 @@ function buildCodexConfig(ws, agentsBytes, team = {}, limitBytes = null) {
   if (team.main && team.main.codex) lines.push(`model = ${tomlValue(team.main.codex)}`, '');
   const limit = limitBytes || ws.limits.agentsMdBytes || DEFAULT_AGENTS_MD_BYTES;
   if (limit !== DEFAULT_AGENTS_MD_BYTES || agentsBytes > DEFAULT_AGENTS_MD_BYTES) lines.push(`project_doc_max_bytes = ${limit}`, '');
+  // 맥락 창 · 자동 압축: 팀이 vars.codex.contextWindow 를 정했을 때만 (커밋되는 파일이라 PC 마다 다른 게이트웨이 값은 넣지 않는다. 그 값은 각자 만드는 에이전트 파일 · kedovi start 가 넣는다)
+  const cc = codexContext(ws, null, null);
+  if (cc && !Object.keys((ws.codex && ws.codex.config) || {}).some((k) => /^model_(context_window|auto_compact_token_limit)$/.test(k))) lines.push(...codexContextLines(cc), '');
   for (const [k, v] of Object.entries((ws.codex && ws.codex.config) || {})) {
     if (v && typeof v === 'object' && !Array.isArray(v)) continue;
     lines.push(`${k} = ${tomlValue(v)}`);
@@ -1578,6 +1581,36 @@ function normalizeAccess(a = {}) {
   const main = a.main === 'codex' && gateway && vendors.includes('codex') ? 'codex' : 'claude';
   return { connection, vendors, compose, main, gateway, set: Object.keys(a).length > 0 };
 }
+
+/**
+ * Codex 맥락 창 · 자동 압축 기준 → { window, compact, from } 또는 null (모름 · 끔).
+ * 창 = workspace.json vars.codex.contextWindow(팀이 정함) → 게이트웨이 목록의 그 모델 맥락 길이 → 모델을 모르면 게이트웨이 GPT 모델 맥락 길이가 모두 같을 때 그 값.
+ * 압축 = 창 × vars.codex.compactPct(기본 90)%. 0 이면 끔. 직접 연결(게이트웨이 없음)은 Codex 가 모델 맥락을 알므로 팀이 정했을 때만
+ * 까닭: 전역 ~/.codex/config.toml 에 작은 압축 기준(예 18만)이 남아 있으면 게이트웨이의 긴 맥락 모델(예 87만)도 10~15분마다 압축 · 교대한다
+ */
+function codexContext(ws, access, model) {
+  const v = (ws && ws.vars && ws.vars.codex) || {};
+  const pctRaw = v.compactPct === undefined || v.compactPct === '' ? 90 : Number(v.compactPct);
+  if (!Number.isFinite(pctRaw) || pctRaw <= 0) return null;
+  const pct = Math.min(99, pctRaw);
+  let window = Number(v.contextWindow) || 0;
+  let from = window ? 'team' : null;
+  const ctx = (access && access.gateway && access.gateway.contexts) || {};
+  if (!window && Object.keys(ctx).length) {
+    const bare = String(model || '').replace(/\[1m\]$/i, '');
+    const hit = bare && (ctx[bare] || Object.entries(ctx).find(([id]) => id.split('/').pop() === bare.split('/').pop())?.[1]);
+    if (hit) { window = hit; from = 'gateway'; } else if (!bare) {
+      const gpt = Object.entries(ctx).filter(([id]) => /^(gpt|o\d|codex)/i.test(id.split('/').pop())).map(([, n]) => n);
+      if (gpt.length && gpt.every((n) => n === gpt[0])) { window = gpt[0]; from = 'gateway'; }
+    }
+  }
+  if (!window || window < 1000) return null;
+  return { window, compact: Math.floor((window * pct) / 100), pct, from };
+}
+/** Codex 설정 줄 (config.toml · 에이전트 파일) */
+const codexContextLines = (c) => (c ? [`model_context_window = ${c.window}`, `model_auto_compact_token_limit = ${c.compact}`] : []);
+/** Codex 실행 인자 (-c) */
+const codexContextArgs = (c) => (c ? ['-c', `model_context_window=${c.window}`, '-c', `model_auto_compact_token_limit=${c.compact}`] : []);
 
 /** 이 PC 의 시작 도구 — 게이트웨이면 Claude Code(두 회사 모델을 안정적으로 섞는다), 직접이면 Claude 가 있으면 Claude Code, GPT 만이면 Codex */
 const startToolOf = (access) => (access.connection === 'gateway' || access.vendors.includes('claude') ? 'claude' : 'codex');
@@ -2093,7 +2126,7 @@ function memberBriefText(root, generated, chatHead, lockText, warnings = []) {
 }
 
 /** 역할 → 도구별 에이전트 파일 (Claude Code · Codex). 모델이 사람마다 다를 수 있어 git 에 넣지 않고 각자 sync 가 만든다. 위임 역할은 그 도구 파일을 만들지 않는다 */
-function buildAgentFiles(roles, models, { cliFor = () => true, warnings = [], mcp = {}, memberBrief = '' } = {}) {
+function buildAgentFiles(roles, models, { cliFor = () => true, warnings = [], mcp = {}, memberBrief = '', codexCtx = () => null } = {}) {
   const files = new Map();
   const note = (r) => `${GEN_NOTE} · 출처: ${r.src} · 모델은 프로필 → workspace.json agents(팀) → .agents/local.json agents(개인, 팀보다 낮추기만). kedovi models`;
   const dele = delegations(roles, models, { cliFor, warnings });
@@ -2120,6 +2153,7 @@ function buildAgentFiles(roles, models, { cliFor = () => true, warnings = [], mc
       const cx = [`# ${note(r)}`, `name = ${tomlValue(r.name)}`, `description = ${tomlValue(r.description)}`];
       if (own('codex')) cx.push(`model = ${tomlValue(own('codex'))}`);
       cx.push(`model_reasoning_effort = ${tomlValue(effortOf(m, 'codex') || r.effort)}`, `sandbox_mode = ${tomlValue(r.access === 'read-only' ? 'read-only' : 'workspace-write')}`);
+      cx.push(...codexContextLines(codexCtx(own('codex')))); // 게이트웨이 모델 맥락에 맞춘 맥락 창 · 자동 압축 (전역 설정의 작은 기준이 팀원을 자주 교대시키지 않게)
       cx.push(`developer_instructions = ${tomlMultiline(r.body)}`, '');
       files.set(`.codex/agents/${r.name}.toml`, cx.join('\n'));
     }
@@ -2265,7 +2299,7 @@ function cmdSync(root, { quiet, soft } = {}) {
   const lockText = lockSection(root, ws);
   const chatHead = applyChatPrefs(root, ws);
   const memberBrief = memberBriefText(root, generated, chatHead, lockText, agentWarnings);
-  const built = buildAgentFiles(generated.roles, resolved.run, { cliFor, warnings: agentWarnings, mcp: ws.mcp, memberBrief });
+  const built = buildAgentFiles(generated.roles, resolved.run, { cliFor, warnings: agentWarnings, mcp: ws.mcp, memberBrief, codexCtx: (model) => codexContext(ws, resolved.access, model) });
   for (const [name, srv] of Object.entries(ws.mcp || {})) {
     const bad = mcpRoles(srv).filter((x) => x !== '*' && !generated.roles.some((r) => r.name === x));
     if (bad.length) warnings.push(`MCP ${name}: roles 에 없는 역할 ${bad.join(', ')} (있는 역할: ${generated.roles.map((r) => r.name).join(', ')})`);
@@ -3107,4 +3141,4 @@ function main() {
 
 main();
 
-module.exports = { applyPackVarDefaults, cliNeeds, cliBelow, initialCommit, suggestGroups, remoteNamespace, LIMIT_KEYS, LIMIT_DEFAULTS, claudeRoom, claudeModelEnv, hasFamily, gatewayAliasFix, gatewayAliasCheck, gatewayAliasHint, gatewayFetchNotices, scanGuides, fillGuides, guideChanges, GUIDE_MODES, isGuideMode, hintedCatalog, parseRepos, repoLanguages, labelLanguages, ruleRepos, projectRulesPinning, fillLanguages, loadLanguages, claudeKey, window1m, claudeWindow, SECRET_PATTERNS, secretHits, repoRel, repoSafe, ENFORCE_LEVELS, ENFORCE_DEFAULTS, APPROACHES, missingTypePacks, ensurePlan, roleGrades, teamOptions, teamSection, loadCatalogFor, loginPlanValues, detectPlans, vendorRooms, profileRank, profileLabel, profileNotice, countPicks, applyAccess, normalizeAccess, gatewayVendors, gatewayId, startToolOf, migrateTypes, lockState, generate, buildAgentFiles, splitModel, fillLocalRemotes, installRepos, effortOf, profileModels, fillStackPaths, setStackPaths, detectLine, addStackHint, HINT_HELP, auditModels, resolveModels, stacksLabel, stackLabel, loadLayers, LAYER_PACKS, folderState, HOSTS, inferHost, hostOf, detectRepos, loadCatalog, repoPacks, PROJECT_NAME, PROJECT_NAME_RULE, PROJECT_TYPES, TYPE_RULES, DOMAINS, DOMAIN_RULES, ensureProfile, REPO_KINDS, REPOS_DIR, LOCAL_CONFIG, initWorkspace, cmdInstall, cmdSync, cmdCheck, loadWorkspace, findRoot, kitRoot, isGitUrl };
+module.exports = { codexContext, codexContextLines, codexContextArgs, applyPackVarDefaults, cliNeeds, cliBelow, initialCommit, suggestGroups, remoteNamespace, LIMIT_KEYS, LIMIT_DEFAULTS, claudeRoom, claudeModelEnv, hasFamily, gatewayAliasFix, gatewayAliasCheck, gatewayAliasHint, gatewayFetchNotices, scanGuides, fillGuides, guideChanges, GUIDE_MODES, isGuideMode, hintedCatalog, parseRepos, repoLanguages, labelLanguages, ruleRepos, projectRulesPinning, fillLanguages, loadLanguages, claudeKey, window1m, claudeWindow, SECRET_PATTERNS, secretHits, repoRel, repoSafe, ENFORCE_LEVELS, ENFORCE_DEFAULTS, APPROACHES, missingTypePacks, ensurePlan, roleGrades, teamOptions, teamSection, loadCatalogFor, loginPlanValues, detectPlans, vendorRooms, profileRank, profileLabel, profileNotice, countPicks, applyAccess, normalizeAccess, gatewayVendors, gatewayId, startToolOf, migrateTypes, lockState, generate, buildAgentFiles, splitModel, fillLocalRemotes, installRepos, effortOf, profileModels, fillStackPaths, setStackPaths, detectLine, addStackHint, HINT_HELP, auditModels, resolveModels, stacksLabel, stackLabel, loadLayers, LAYER_PACKS, folderState, HOSTS, inferHost, hostOf, detectRepos, loadCatalog, repoPacks, PROJECT_NAME, PROJECT_NAME_RULE, PROJECT_TYPES, TYPE_RULES, DOMAINS, DOMAIN_RULES, ensureProfile, REPO_KINDS, REPOS_DIR, LOCAL_CONFIG, initWorkspace, cmdInstall, cmdSync, cmdCheck, loadWorkspace, findRoot, kitRoot, isGitUrl };

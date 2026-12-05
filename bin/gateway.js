@@ -60,20 +60,66 @@ function detect({ env = process.env, home = os.homedir() } = {}) {
 }
 
 /** 모델 목록 조회 — GET <주소>/v1/models (Anthropic · OpenAI 형식 둘 다 data[].id). 반환 { ok, models, error } */
+/** 모델 항목 하나에서 맥락 길이 (토큰). 게이트웨이마다 이름이 다르다: OpenRouter context_length · LiteLLM max_input_tokens · 그 밖 context_window 등 */
+function contextOf(m) {
+  if (!m || typeof m !== 'object') return null;
+  const info = m.model_info || m.info || {};
+  const top = m.top_provider || {};
+  for (const v of [m.context_length, m.context_window, m.max_input_tokens, m.max_context_length, m.input_token_limit, info.max_input_tokens, info.context_window, info.max_tokens_context, top.context_length]) {
+    const n = Number(v);
+    if (Number.isFinite(n) && n >= 1000) return Math.round(n);
+  }
+  return null;
+}
+
+/** 목록 항목들 → { 모델 ID: 맥락 길이 } */
+function contextsOf(list) {
+  const out = {};
+  for (const m of list || []) {
+    const id = typeof m === 'string' ? m : m && (m.id || m.slug || m.model_name);
+    const n = contextOf(m);
+    if (id && n && !out[id]) out[id] = n;
+  }
+  return out;
+}
+
+async function getJson(url, headers, signal) {
+  const res = await fetch(url, { headers, signal });
+  if (!res.ok) return { status: res.status };
+  return { body: await res.json() };
+}
+
+/**
+ * 모델 목록 → { ok, models, contexts, error }. contexts = { 모델 ID: 맥락 길이 } (아는 것만).
+ * /v1/models 에 맥락 길이가 없으면 LiteLLM 의 /model/info 를 한 번 더 본다 (없거나 실패하면 빈 값, 목록 조회는 성공)
+ */
 async function listModels(url, key, { timeoutMs = 15000 } = {}) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  const base = url.replace(/\/+$/, '');
   try {
     const headers = { 'anthropic-version': '2023-06-01' };
     if (key) { headers.authorization = `Bearer ${key}`; headers['x-api-key'] = key; }
-    const res = await fetch(`${url.replace(/\/+$/, '')}/v1/models`, { headers, signal: ctrl.signal });
-    if (!res.ok) return { ok: false, models: [], error: `HTTP ${res.status}` };
-    const body = await res.json();
+    const r = await getJson(`${base}/v1/models`, headers, ctrl.signal);
+    if (!r.body) return { ok: false, models: [], contexts: {}, error: `HTTP ${r.status}` };
+    const body = r.body;
     const list = Array.isArray(body) ? body : body.data || body.models || [];
     const models = [...new Set(list.map((m) => (typeof m === 'string' ? m : m.id || m.slug)).filter(Boolean))].sort();
-    return models.length ? { ok: true, models } : { ok: false, models: [], error: '모델 목록이 비어 있습니다' };
+    if (!models.length) return { ok: false, models: [], contexts: {}, error: '모델 목록이 비어 있습니다' };
+    let contexts = contextsOf(list);
+    if (!Object.keys(contexts).length) {
+      for (const p of ['/model/info', '/v1/model/info']) {
+        try {
+          const info = await getJson(`${base}${p}`, headers, ctrl.signal);
+          const items = info.body && (Array.isArray(info.body) ? info.body : info.body.data || []);
+          contexts = contextsOf(items);
+          if (Object.keys(contexts).length) break;
+        } catch { /* 없는 게이트웨이 */ }
+      }
+    }
+    return { ok: true, models, contexts };
   } catch (e) {
-    return { ok: false, models: [], error: e.name === 'AbortError' ? '시간 초과' : e.message };
+    return { ok: false, models: [], contexts: {}, error: e.name === 'AbortError' ? '시간 초과' : e.message };
   } finally { clearTimeout(t); }
 }
 
@@ -88,6 +134,6 @@ function groupModels(models) {
 }
 
 /** 저장할 값 — 키는 넣지 않는다 */
-const toSaved = (g, models, today = new Date().toISOString().slice(0, 10)) => ({ url: g.url, source: g.source, keyEnv: g.keyName || null, aliases: !!g.aliases, models, checked: today });
+const toSaved = (g, models, contexts = {}, today = new Date().toISOString().slice(0, 10)) => ({ url: g.url, source: g.source, keyEnv: g.keyName || null, aliases: !!g.aliases, models, ...(contexts && Object.keys(contexts).length ? { contexts } : {}), checked: today });
 
-module.exports = { detect, listModels, groupModels, toSaved, isOfficial, safeUrl };
+module.exports = { detect, listModels, contextOf, contextsOf, groupModels, toSaved, isOfficial, safeUrl };

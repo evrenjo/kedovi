@@ -96,7 +96,7 @@ if (require.main === module) {
 
 /** 상태 고치는 법 한 줄 */
 function howTo(ROOT, no) {
-  return `맡기면 kedovi requests set ${no} --agent <맡은 에이전트> --status 진행 (진행판 단위 이름을 맡은 에이전트나 「#${no} …」 로 하면 진행 % 가 저절로, 아니면 단계마다 --progress <0~100>), 끝나면 --status 완료 --result "<결과 한 줄>" (보류 · 취소도). 열린 업무가 있으면 답변 끝에 kedovi requests table 의 표를 그대로 붙인다 (${L.formatOf(ROOT) === 'markdown' ? `마크다운 표, 머리 ${L.TABLE_HEAD}` : '코드 블록 안 고정폭 표: 번호 · 상태 · 맡은 · 요청 · 진행 · 결과, 머리 아래 ─ 줄'})`;
+  return `맡기면 kedovi requests set ${no} --agent <맡은 에이전트> --status 진행 (작업 리더에 맡기면 지시서에 「요청 #${no}」 를 적어 리더가 진행판에 --req ${no} 로 남기게 한다: 여러 리더가 나눠 맡아도 진행 % 가 저절로 합쳐진다. 리더 없이 하면 단계마다 --progress <0~100>), 끝나면 --status 완료 --result "<결과 한 줄>" (보류 · 취소도). 열린 업무가 있으면 답변 끝에 kedovi requests table 의 표를 그대로 붙인다 (${L.formatOf(ROOT) === 'markdown' ? `마크다운 표, 머리 ${L.TABLE_HEAD}` : '코드 블록 안 고정폭 표: 번호 · 상태 · 맡은 · 요청 · 진행 · 결과, 머리 아래 ─ 줄'})`;
 }
 
 module.exports = { level };

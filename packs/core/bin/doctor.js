@@ -94,6 +94,20 @@ try {
     try { found = !!require('../lib/cli.js').findCli(cli); } catch { /* 옛 워크스페이스 */ }
     add(found ? OK : FAIL, `시작 도구 (${cli})`, found ? '설치됨' : '설치 안 됨', cli === 'claude' ? 'npm i -g @anthropic-ai/claude-code' : 'npm i -g @openai/codex');
     if (a.connection === 'gateway' && !((a.gateway && a.gateway.models) || []).length) add(WARN, '게이트웨이 모델 목록', '비어 있음 (조회 실패)', 'kedovi ai refresh');
+    // Codex 자동 압축 기준: 전역 ~/.codex/config.toml 값이 모델 맥락보다 크게 낮으면 GPT 팀원이 자주 압축 · 교대한다
+    if (kitLib.codexContext && a.vendors.includes('codex')) {
+      let toml = '';
+      try { toml = fs.readFileSync(path.join(process.env.CODEX_HOME || path.join(require('os').homedir(), '.codex'), 'config.toml'), 'utf8'); } catch { /* 없음 */ }
+      const top = toml.split(/^\s*\[/m)[0]; // 맨 위 (표 밖) 값만
+      const num = (k) => { const x = new RegExp(`^\\s*${k}\\s*=\\s*(\\d+)`, 'm').exec(top); return x ? Number(x[1]) : null; };
+      const gModel = (/^\s*model\s*=\s*"([^"]+)"/m.exec(top) || [])[1] || ((m.run || m.effective).main || {}).codex || null;
+      const want = kitLib.codexContext(ws, a, gModel);
+      const limit = num('model_auto_compact_token_limit');
+      const win = num('model_context_window');
+      if (!want && a.connection === 'gateway' && !Object.keys((a.gateway && a.gateway.contexts) || {}).length) add(WARN, 'Codex 맥락 길이', '게이트웨이 목록에 맥락 길이가 없어 킷이 맥락 창 · 자동 압축 기준을 넣지 못함', 'kedovi ai refresh, 그래도 없으면 workspace.json vars.codex.contextWindow 에 모델 맥락(토큰)을 적는다');
+      else if (want && ((limit && limit < want.compact * 0.5) || (win && win < want.window * 0.5))) add(WARN, 'Codex 자동 압축 기준', `전역 설정 ${limit ? `자동 압축 ${limit.toLocaleString()}` : ''}${limit && win ? ' · ' : ''}${win ? `맥락 창 ${win.toLocaleString()}` : ''} 이 모델 맥락 ${want.window.toLocaleString()} 보다 크게 낮음. 킷이 띄우는 팀원 · kedovi start · 위임은 ${want.compact.toLocaleString()} 으로 맞추지만 codex 를 바로 띄우면 전역 값으로 10~15분마다 압축될 수 있음`, `~/.codex/config.toml 의 model_auto_compact_token_limit · model_context_window 를 지우거나 ${want.compact} · ${want.window} 로`);
+      else if (want) add(OK, 'Codex 맥락', `맥락 창 ${want.window.toLocaleString()} · 자동 압축 ${want.compact.toLocaleString()} (${want.pct}%, ${want.from === 'team' ? '팀 설정' : '게이트웨이 목록'})`, '');
+    }
     // 게이트웨이 별칭(ANTHROPIC_DEFAULT_*_MODEL)이 1M 모델인데 [1m] 이 없으면 Claude Code 가 200k 로 보고 일찍 압축한다
     if (a.connection === 'gateway' && kitLib.window1m) {
       let env = {};

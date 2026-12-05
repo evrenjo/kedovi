@@ -175,6 +175,14 @@
       "oldDefaults": ["8"],
       "desc": "한 세션이 이 시간을 넘으면 핸드오프 뒤 새로 시작하자고 알린다 (2시간마다). 0(기본) = 끔: 새 세션 제안은 맥락 사용량(session.renewContextPct)으로만 한다"
     },
+    "codex.contextWindow": {
+      "default": "",
+      "desc": "Codex(GPT) 맥락 창 토큰 수 (팀). 비우면 게이트웨이 모델 목록의 맥락 길이(kedovi ai refresh 가 받음)를 쓴다. 정하면 커밋되는 .codex/config.toml 에도 들어가 팀원 PC 가 같게 쓴다"
+    },
+    "codex.compactPct": {
+      "default": "90",
+      "desc": "Codex 자동 압축 기준 = 맥락 창의 이 % (팀, 0 이면 넣지 않음). 팀원 에이전트 파일 · kedovi start · 위임 실행에 넣는다. 전역 ~/.codex/config.toml 의 작은 기준(예 18만)이 긴 맥락 모델을 10~15분마다 압축 · 교대시키지 않게"
+    },
     "session.tmuxHistory": {
       "default": "50000",
       "desc": "tmux 서버가 돌면 history-limit 을 이 줄 수 이상으로 올린다 (팀원 tmux 창 기록, 새 창부터. 0 이면 하지 않음)"

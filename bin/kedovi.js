@@ -41,7 +41,7 @@
  *   kedovi notify setup         알림 설정 화면: 개인 봇 · 자동 알림 · 양방향 대화 · 질문 방식 · 진행 현황 · 팀 방 · 시험 발송을 한 곳에서
  *   kedovi notify [status]      텔레그램 알림 상태
  *   kedovi notify my level all|decisions|progress|off · away on|off · remote done|quiet|send · desk <초>|off · voice on|off|scope|name|test · setup [--new] · on [--min <초>] · off · reset · test   개인 알림 (이 PC). 봇 토큰은 숨김 입력
- *   kedovi voice [here on|off · off --all · scope report|done|decisions|all · name <목소리> · rate <n>|off · prefix on|off · test]   스피커 음성 보고: 켠 세션의 [보고] 줄을 이 PC 스피커로 읽음 (채팅 「스피커 켜」 · 「스피커 꺼」)
+ *   kedovi voice [here on|off · off --all · scope report|done|decisions|all · name <목소리> · rate <n>|off · prefix on|off · tail <ms>|off · test]   스피커 음성 보고: 켠 세션의 [보고] 줄을 이 PC 스피커로 읽음 (채팅 「스피커 켜」 · 「스피커 꺼」)
  *   kedovi notify my channel on [--new]|off|status   양방향 텔레그램 (기본 꺼짐, 프로젝트마다 전용 봇 · Claude Code). 켜면 kedovi start 가 --channels 를 붙인다
  *   kedovi notify team setup [--new] · chat <그룹방 ID|off> · announce "<내용>" · test   팀 방 알림 (chat 은 팀 설정)
  *   kedovi handoff find <티켓·기능> [--all] [--id <id>] · check · index · archive [--weeks N] · organize   핸드오프 기록 찾기·검사·보관
@@ -102,7 +102,7 @@
  *   kedovi prefs [language ko|en|team · style learn|normal|expert|team · writing bullet|prose|team · writing-except <대상,…>|none|team · ide off|auto|intellij|vscode|cursor|team · ide-max <1~20>|team · change-report on|off|team] [--team] · mermaid [install] · setup   응답 언어 · 대화 스타일(학습 · 일반 · 전문가) · 글 형식(개조식 · 서술식)과 개조식에서 뺄 대상(chat · issue · mr · comment · report · weekly · plan) · 그림 미리보기(claude-mermaid). 이 PC 값이 팀 값보다 먼저. 인자 없이 = 지금 값
  *   kedovi verify areas [--repo R] [--dir D] [--base B] [--run] · full [--repo R] [--cmd "명령"] · mark --repo R [--sha S] [--by "어디서"] · status [--repo R]   검증 2단: 작업마다는 바뀐 파일의 영역 시험만(vars.verify.areaMap), 전체 실제 스택 시험(vars.verify.fullCmd)은 릴리스 직전 한 번(vars.verify.fullSuite = release). full 은 무거운 시험 줄에서 돌고 통과 커밋을 기록, 릴리스 MR 때 기록이 낡았으면 경고
  *   kedovi heavy run [--name 이름] [--dir D] [--no-mise] -- <명령 …> · status [--json] · set [--slots N] [--max-load 코어당 값] [--load-wait 분] [--reset]   무거운 시험 순번: 이 PC 에서 겹치면 안 되는 시험을 줄 세워 하나씩(vars.verify.heavySlots), 줄 · 예상 시작 · 예상 끝(같은 이름의 최근 시간) · 코어당 부하 기준(vars.verify.heavyMaxLoad). 기다리는 작업도 바꾼 기준을 바로 따름 · mise 설정이 있으면 mise exec 안에서
- *   kedovi team step --unit <단위> --stage <단계> [--left "남은 단계,…"] [--done …] [--next …] [--eta HH:MM] · --end 완료|막힘|결정 필요 · board [--all] [--json]   작업 리더 진행판: 리더가 단계마다 · vars.team.leadReportMinutes 분마다 적고, 메인 · 사용자가 표로 본다 (tmux 창 없이도). 예상 종료 = 단계 종류별 실측(지난 단계 시간 · 무거운 시험 기록)의 범위, 지난 예상과 실제 비율로 보정
+ *   kedovi team step --unit <단위> --stage <단계> [--left "남은 단계,…"] [--done …] [--next …] [--eta HH:MM] [--req <요청 번호>] · --end 완료|막힘|결정 필요 · board [--all] [--json]   작업 리더 진행판: 리더가 단계마다 · vars.team.leadReportMinutes 분마다 적고, 메인 · 사용자가 표로 본다 (tmux 창 없이도). 예상 종료 = 단계 종류별 실측(지난 단계 시간 · 무거운 시험 기록)의 범위, 지난 예상과 실제 비율로 보정
  *   kedovi library find <말…> · list · add <파일|주소> --to <폴더> --summary "<한 줄>" [--ids A,B] [--people]   참고 자료: AI 자료(ai-docs) · 자료실(docs-site/자료실)을 한 번에 찾기 · 폴더별 목록 · 넣기(머리 줄 · 목록 등록, 큰 파일은 위치만)
  *   kedovi usage [--json] · continue [<%>]   주간 사용량 속도 · 오늘 몫(남은 한도를 초기화까지 고르게): 사용률 · 단계 · 줄어든 상한. continue = 오늘 몫을 더 허용 (Pro · Max · Ultra 공통)
  *   kedovi team-mode enforce pace off|warn|block [--team]   주간 사용량 속도 조절 (Claude Code): 빠르면 상한을 줄이고 절약 단계에서 implementer-deep 밖의 Opus 호출을 Sonnet 으로 바꿔 띄운다 (기본 막기, warn 이면 알림만)
@@ -765,6 +765,7 @@ async function fetchGatewayModels(g, { quiet = false } = {}) {
   if (s) s.start(`게이트웨이 모델 목록 조회 중 (${g.url})`);
   const r = await gateway.listModels(g.url, g.key);
   if (s) s.stop(r.ok ? `게이트웨이 모델 ${r.models.length}개` : `조회 실패: ${r.error}`);
+  if (r.ok) g.contexts = r.contexts || {};
   return r.ok ? r.models : null;
 }
 
@@ -854,7 +855,7 @@ async function chooseAccess(root) {
   }
   st.compose = st.compose === 'single' ? 'single' : both() ? 'mix' : 'vendor'; // 역할 구성은 자동. 단일 모델은 kedovi ai compose single
   const access = { connection: st.connection, compose: st.compose };
-  if (st.connection === 'gateway') { access.main = st.main; if (st.g) access.gateway = gateway.toSaved(st.g, st.models); } else access.vendors = st.vendors;
+  if (st.connection === 'gateway') { access.main = st.main; if (st.g) access.gateway = gateway.toSaved(st.g, st.models, st.g.contexts); } else access.vendors = st.vendors;
   saveAccess(root, 'local', access);
   if (st.connection === 'direct') {
     const plans = Object.fromEntries(Object.entries(st.plans || {}).filter(([v]) => (st.vendors || []).includes(v)));
@@ -2602,7 +2603,7 @@ async function cmdAi(argv = []) {
     if (g.key && !gateway.safeUrl(g.url)) { console.warn(`⚠ 게이트웨이 주소가 https 가 아니라 키 없이 조회합니다: ${g.url}`); g = { ...g, key: null }; }
     const r = await gateway.listModels(g.url, g.key);
     next.connection = 'gateway';
-    next.gateway = gateway.toSaved(g, r.ok ? r.models : ((raw.gateway || {}).models || []));
+    next.gateway = gateway.toSaved(g, r.ok ? r.models : ((raw.gateway || {}).models || []), r.ok ? r.contexts : ((raw.gateway || {}).contexts || {}));
     delete next.vendors;
     if (r.ok) console.log(`✔ 게이트웨이 ${g.url}: 모델 ${r.models.length}개\n${gatewayNote(r.models)}`);
     // 조회 실패 · Claude Code 모델 환경변수가 목록에 없는 모델을 가리키는지 (따로 판단, 문제 있을 때만)
@@ -3574,6 +3575,11 @@ async function cmdStart(argv) {
   }
   const effortArgs = !mainEffort || extra.some((x) => x === '--effort' || /model_reasoning_effort/.test(x)) ? []
     : agent === 'claude' ? ['--effort', mainEffort] : ['-c', `model_reasoning_effort="${mainEffort}"`];
+  // Codex 맥락 창 · 자동 압축: 게이트웨이 모델 맥락에 맞춘다 (전역 설정의 작은 압축 기준이 긴 맥락 모델을 자주 압축하지 않게). 직접 준 -c 가 있으면 그대로
+  let ctxArgs = [];
+  if (agent === 'codex' && !extra.some((x) => /model_(context_window|auto_compact_token_limit)/.test(x))) {
+    try { ctxArgs = kit.codexContextArgs(kit.codexContext(kit.loadWorkspace(root), access, personalModel)); } catch { /* 옛 킷 */ }
+  }
   // 첫 메시지 = 브리핑 (packs/core/bin/brief.js). --no-brief · .agents/local.json brief:false · 비대화형(-p) · 이어하기(-c · -r) 면 넣지 않는다
   const skipBrief = !!resume || flags.includes('--no-brief') || conf.brief === false || extra.some((x) => ['-p', '--print', '-c', '--continue', '-r', '--resume'].includes(x));
   const brief = skipBrief ? '' : briefPrompt(root);
@@ -3584,7 +3590,7 @@ async function cmdStart(argv) {
   let webSearch = true;
   try { webSearch = (JSON.parse(read(path.join(root, 'workspace.json'))).agents || {}).webSearch !== false; } catch { /* 기본 켬 */ }
   const searchArgs = agent === 'codex' && webSearch && ![...(conf.args || []), ...extra].includes('--search') ? ['--search'] : [];
-  const args = [...(agent === 'codex' ? resumeArgs : []), ...searchArgs, ...(personalModel && !extra.some((x) => x === a.modelFlag || x === '--model' || x === '-m') ? [a.modelFlag, personalModel] : []), ...effortArgs,
+  const args = [...(agent === 'codex' ? resumeArgs : []), ...searchArgs, ...(personalModel && !extra.some((x) => x === a.modelFlag || x === '--model' || x === '-m') ? [a.modelFlag, personalModel] : []), ...effortArgs, ...ctxArgs,
     ...(once && once !== conf.agent ? [] : conf.args || []), ...(agent === 'claude' ? resumeArgs : []), ...extra, ...(brief ? [brief] : [])];
   // 양방향 텔레그램 채널 — 이 PC 에서 켰고(kedovi notify my channel on) Claude Code 로 시작할 때만. 준비가 안 됐으면 알리고 빼고 시작한다
   if (agent === 'claude' && (conf.notify || {}).channel === true && !flags.includes('--no-channel') && !extra.includes('--channels')) {

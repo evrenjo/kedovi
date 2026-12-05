@@ -2,7 +2,7 @@
 // 역할 위임 — 다른 도구(Claude Code ↔ Codex)의 모델에게 역할 작업을 맡긴다. 실행: node packs/core/bin/delegate.js <start|wait|run|list> …
 /*
  * 한 도구 안의 서브에이전트는 자기 회사 모델만 쓴다. 그래서 상대 회사 모델이 맡은 역할은 그 도구의 비대화형 실행으로 넘긴다 (공식 기능).
- *   codex : codex exec --sandbox <read-only|workspace-write> -C <워크스페이스> [-m] [-c model_reasoning_effort=] -o <결과> -
+ *   codex : codex exec --sandbox <read-only|workspace-write> -C <워크스페이스> [-m] [-c model_reasoning_effort=] [-c model_context_window= -c model_auto_compact_token_limit=] -o <결과> -
  *   claude: claude -p [--model] [--effort] --permission-mode <plan|acceptEdits> --allowedTools … --disallowedTools git commit·push
  * 오래 걸리므로 백그라운드 작업으로 돈다:
  *   start --to codex|claude --role <역할> [--model m] [--effort e] [--mode write|read] [--scope <라벨>] [--group <묶음>]   작업 지시서는 stdin (또는 --task-file)
@@ -87,11 +87,20 @@ function agyArgs({ model, effort, promptFile }) {
     '--output-format', 'text', '--sandbox', '--print-timeout', '1500s', '--add-dir', path.dirname(promptFile), ...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : [])];
 }
 
+/** Codex 맥락 창 · 자동 압축 인자 (게이트웨이 모델 맥락에 맞춤, 모르면 없음) */
+function codexCtxArgs(model) {
+  try {
+    const kit = require(path.join(ROOT, 'bin', 'kit.js'));
+    const w = kit.loadWorkspace(ROOT);
+    return kit.codexContextArgs(kit.codexContext(w, kit.resolveModels(ROOT, w).access, model));
+  } catch { return []; } // 옛 워크스페이스
+}
+
 function commandFor({ to, model, effort, mode, outFile }) {
   if (to === 'agy') return { bin: 'agy', args: agyArgs({ model, effort, promptFile: path.join(path.dirname(outFile), 'prompt.md') }) };
   if (to === 'codex') {
     return { bin: 'codex', args: ['exec', '--skip-git-repo-check', '--sandbox', mode === 'write' ? 'workspace-write' : 'read-only', '-C', ROOT,
-      ...(model ? ['-m', model] : []), ...(effort ? ['-c', `model_reasoning_effort="${effort}"`] : []), '--json', '-o', outFile, '-'] };
+      ...(model ? ['-m', model] : []), ...(effort ? ['-c', `model_reasoning_effort="${effort}"`] : []), ...codexCtxArgs(model), '--json', '-o', outFile, '-'] };
   }
   const tools = mode === 'write' ? 'Read,Grep,Glob,Edit,Write,Bash' : 'Read,Grep,Glob,Bash';
   // 읽기 전용: 셸은 읽기 명령만 허용 목록으로 (plan 모드라 그 밖의 명령은 돌지 않는다)

@@ -577,11 +577,11 @@ record('금지 문자열(프로젝트 이름)', hits.length === 0, hits.length ?
   const lines = t.split('\n');
   const body = lines.slice(3, -1);
   const p = {};
-  p['코드 블록 · 머리 · ─ 줄'] = lines[0] === '```' && lines[lines.length - 1] === '```' && /^번호 상태 맡은\s+요청\s+진행 결과$/.test(lines[1]) && /^─{4} ─{4} ─{12} ─{34} ─{4} ─{30}$/.test(lines[2]);
-  // 한글 · 영문이 섞여도 진행 칸(번호4+상태4+맡은12+요청34+사이 4칸 = 58칸) · 결과 칸(63칸) 시작 위치가 같다
+  p['코드 블록 · 머리 · ─ 줄'] = lines[0] === '```' && lines[lines.length - 1] === '```' && /^번호 상태 맡은\s+요청\s+진행\s+결과$/.test(lines[1]) && /^─{4} ─{4} ─{12} ─{34} ─{9} ─{30}$/.test(lines[2]);
+  // 한글 · 영문이 섞여도 진행 칸(번호4+상태4+맡은12+요청34+사이 4칸 = 58칸) · 결과 칸(68칸) 시작 위치가 같다
   const colAt = (l, at) => { let n = 0; let s = ''; for (const ch of l) { if (n >= at) s += ch; n += L.cols(ch); } return s; };
-  const W = 4 + 1 + 4 + 1 + 12 + 1 + 34 + 1 + 4 + 1 + 30;
-  p['칸 맞춤 (한글 2칸)'] = body.length === 3 && colAt(body[0], 63).startsWith('09시') && colAt(body[1], 63).startsWith('Review') && colAt(body[2], 63).startsWith('-') && colAt(body[1], 58).startsWith('40%') && colAt(body[0], 58).startsWith('-') && L.cols('가a') === 3;
+  const W = 4 + 1 + 4 + 1 + 12 + 1 + 34 + 1 + 9 + 1 + 30;
+  p['칸 맞춤 (한글 2칸)'] = body.length === 3 && colAt(body[0], 68).startsWith('09시') && colAt(body[1], 68).startsWith('Review') && colAt(body[2], 68).startsWith('-') && colAt(body[1], 58).startsWith('40%') && colAt(body[0], 58).startsWith('-') && L.cols('가a') === 3;
   p['번호 오른쪽 정렬'] = body[0].startsWith(' 34 ') && body[2].startsWith('  5 ');
   // 긴 요청 · 결과는 세 줄까지 감싸고(이어지는 줄은 앞 칸이 빔) 그 뒤는 …
   const long = L.table([{ no: 7, text: '가'.repeat(40) + ' 끝까지 아주 길게 쓴 요청 문장이 세 줄을 넘는 경우 ' + '나'.repeat(60), agent: 'architect-unified-orderbook', status: '진행', result: '짧음' }], 12, 'codeblock', { units: [] }).split('\n').slice(3, -1);
@@ -590,6 +590,12 @@ record('금지 문자열(프로젝트 이름)', hits.length === 0, hits.length ?
   const now = Date.now();
   const us = [{ unit: '#9 통합 설계', startedAt: now - 30 * 60000, stageAt: now - 5 * 60000, stage: '구현', steps: [{ kind: '계획', ms: 60000 }, { kind: '설계', ms: 60000 }], left: '검증' }, { unit: 'impl-a', startedAt: now, endedAt: now, end: '완료' }];
   const pr = L.withPct([{ no: 9, agent: '메인', status: '진행' }, { no: 10, agent: 'impl a', status: '진행', progress: 20 }, { no: 11, agent: 'x', status: '완료' }, { no: 12, agent: 'y', status: '진행', progress: 35 }], { units: us, now });
+  // 여러 단위 합산 (단위의 요청 번호 req): 끝난 단위 100 · 단위마다 같은 몫 · 끝난/전체 · 30분 넘게 소식 없으면 갱신 없음
+  const multi = [{ unit: 'ob-a', req: 20, startedAt: now - 3600e3, endedAt: now - 60e3, end: '완료', updatedAt: now - 60e3 }, { unit: 'ob-b', req: 20, startedAt: now - 40 * 60e3, updatedAt: now - 35 * 60e3, stage: '구현', steps: [{ kind: '계획', ms: 6e5 }], left: '검증,리뷰' }, { unit: 'ob-c', req: 20, startedAt: now - 50 * 60e3, updatedAt: now - 45 * 60e3, stage: '계획' }];
+  const mr = L.withPct([{ no: 20, agent: '메인', status: '진행', result: '단위 1개 머지' }], { units: multi, now })[0];
+  const mt = L.table([{ no: 20, text: '통합 호가', agent: '메인', status: '진행', result: '단위 1개 머지' }], 12, 'codeblock', { units: multi, now });
+  const fresh = L.withPct([{ no: 20, agent: '메인', status: '진행' }], { units: multi.map((u) => ({ ...u, updatedAt: now })), now })[0];
+  p['여러 단위 합산 · 갱신 없음'] = mr.units === '1/3' && mr.pct > 33 && mr.pct < 67 && mr.stale === 35 && /1\/3 \d+%\s+갱신 없음 35분 · 단위 1개 머지/.test(mt) && fresh.stale === 0;
   p['진행 %'] = pr[0].pct > 0 && pr[0].pct < 100 && pr[1].pct === 100 && pr[2].pct === 100 && pr[3].pct === 35;
   const oldWs = path.join(tmp, 'req-old');
   fs.mkdirSync(path.join(oldWs, 'handoffs', 'u', 'topics'), { recursive: true });
@@ -597,7 +603,7 @@ record('금지 문자열(프로젝트 이름)', hits.length === 0, hits.length ?
   const o1 = L.read(oldWs, 'u')[0];
   L.set(oldWs, 'u', 1, { progress: '60' });
   const o2 = L.read(oldWs, 'u')[0];
-  p['옛 장부 · --progress'] = o1.result === '반쯤' && o1.progress === null && o2.progress === 60 && o2.result === '반쯤' && /\| 진행 \| 60 \| 반쯤 \|/.test(fs.readFileSync(L.fileOf(oldWs, 'u'), 'utf8'));
+  p['옛 장부 · --progress'] = o1.result === '반쯤' && o1.progress === null && o2.progress === 60 && o2.result === '반쯤' && /\| 진행 \| 60 · \d\d-\d\d \d\d:\d\d \| 반쯤 \|/.test(fs.readFileSync(L.fileOf(oldWs, 'u'), 'utf8')) && L.read(oldWs, 'u')[0].progressAt.length === 11;
   p['표 인정 (코드 블록 · 마크다운)'] = L.TABLE_RE.test(`답입니다.\n\n${t}`) && L.TABLE_RE.test(L.table(rows, 12, 'markdown')) && !L.TABLE_RE.test('번호 상태 맡은 요청 결과 이야기만');
   const dw = path.join(tmp, 'reqfmt-ws');
   spawnSync(process.execPath, [path.join(KIT, 'bin', 'kit.js'), 'init', dw, '--type', 'new'], { cwd: tmp, encoding: 'utf8' });
@@ -1054,6 +1060,18 @@ if (fs.existsSync(EXPORT_JS) && fs.existsSync(path.join(KIT, 'public', '.github'
     const r1 = applyPackVarDefaults(old8, [path.join(KIT, 'packs', 'core')]);
     applyPackVarDefaults(mine, [path.join(KIT, 'packs', 'core')]);
     p['옛 기본값 이전'] = old8.vars.session.longHours === '0' && r1.changed.some((c) => /session\.longHours "8" → "0"/.test(c)) && mine.vars.session.longHours === '12';
+    // Codex 맥락: 게이트웨이 맥락 길이 × 90% · 모델을 모르면 GPT 맥락이 모두 같을 때 · 팀 값 · 0 이면 끔 · 목록 파싱 · 팀원 파일 · 팀 값은 config.toml 에도
+    const K = require(path.join(KIT, 'bin', 'kit.js'));
+    const G = require(path.join(KIT, 'bin', 'gateway.js'));
+    const acc = { connection: 'gateway', gateway: { contexts: { 'openai/gpt-6.2': 872000, 'openai/gpt-6.2-mini': 872000 } } };
+    const c1 = K.codexContext({ vars: {} }, acc, 'gpt-6.2');
+    const files = K.buildAgentFiles([{ name: 'impl', description: 'd', access: 'write', effort: 'medium', body: 'b', src: 's' }], { roles: { impl: { codex: 'gpt-6.2' } } }, { codexCtx: (m) => K.codexContext({ vars: {} }, acc, m) }).files;
+    p['Codex 맥락'] = c1 && c1.window === 872000 && c1.compact === 784800 && K.codexContext({ vars: {} }, acc, null).window === 872000
+      && K.codexContext({ vars: { codex: { compactPct: '0' } } }, acc, 'gpt-6.2') === null && K.codexContext({ vars: {} }, { connection: 'direct' }, 'gpt-6.2') === null
+      && K.codexContext({ vars: { codex: { contextWindow: '400000' } } }, null, null).compact === 360000
+      && JSON.stringify(G.contextsOf([{ id: 'a', context_length: 128000 }, { model_name: 'c', model_info: { max_input_tokens: 872000 } }, 'd'])) === '{"a":128000,"c":872000}'
+      && /model_context_window = 872000\nmodel_auto_compact_token_limit = 784800/.test(files.get('.codex/agents/impl.toml'))
+      && K.codexContextArgs(c1).join(' ') === '-c model_context_window=872000 -c model_auto_compact_token_limit=784800';
   }
   // 팀원 tmux 창 찾기 (tmux 가 있는 PC 만): 소켓 claude-swarm-* 에서 팀 설정의 창 ID 를 찾아 붙는 명령
   if (spawnSync('tmux', ['-V'], { encoding: 'utf8' }).status === 0) {
@@ -2211,7 +2229,7 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
     const notTopic = !/요청-목록/.test(hook('task-focus.js', 'req-focus')) && !/요청-목록/.test(spawnSync(process.execPath, [path.join(dir, 'packs', 'core', 'bin', 'handoff.js'), 'check'], { cwd: dir, encoding: 'utf8' }).stdout);
     const set = req('set', '1', '--status', '완료', '--result', '합계 고침').status === 0 && rows()[0].status === '완료' && rows()[0].result === '합계 고침' && req('set', '1', '--status', '끝').status !== 0 && req('set', '99', '--status', '완료').status !== 0;
     const table = req('table').stdout;
-    const tableOk = /^```\n번호 상태 맡은\s+요청\s+진행 결과\n─/.test(table) && /^\s+2 /m.test(table) && !/^\s+1 /m.test(table);
+    const tableOk = /^```\n번호 상태 맡은\s+요청\s+진행\s+결과\n─/.test(table) && /^\s+2 /m.test(table) && !/^\s+1 /m.test(table);
     const missing = rl('Stop', 'req-1', { last_assistant_message: '고쳤습니다.' });
     const blocked = /"decision":"block"/.test(missing) && /열린 요청 1건/.test(missing) && /번호 상태 맡은/.test(missing) && /후보 1건/.test(missing);
     const withTable = !rl('Stop', 'req-1', { last_assistant_message: `고쳤습니다.\n\n${table}` }).trim();
@@ -2279,6 +2297,13 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
     const merged = req('merge', String(m8.no), String(c8.no)).status === 0 && rows().find((r) => r.no === m8.no).status === '합침' && /\(\+ 방금 그 화면/.test(rows().find((r) => r.no === c8.no).text) && req('merge', String(m8.no), String(c8.no)).status !== 0;
     const decidedQuiet = !/"decision":"block"/.test(rl('Stop', 'req-8', { last_assistant_message: `했습니다.\n\n${req('table').stdout}` }));
     const candidates = noNew && /"decision":"block"/.test(undecided) && new RegExp(`후보 #${q8.no}`).test(undecided) && !/"decision":"block"/.test(askedNo) && promoted && merged && decidedQuiet && !/방금 그 화면/.test(req('table').stdout);
+    // 진행판 단위에 요청 번호: --req 로 주거나, 안 주면 진행 중인 최근 요청 · 요청 표가 그 단위로 진행 % 를 계산
+    const lb = (...a) => spawnSync(process.execPath, [path.join(dir, 'packs', 'core', 'bin', 'lead-board.js'), ...a], { cwd: dir, encoding: 'utf8' });
+    lb('step', '--unit', 'ob-guess', '--stage', '구현', '--left', '검증');
+    lb('step', '--unit', 'ob-given', '--stage', '구현', '--req', String(q8.no));
+    const unitJson = (n) => JSON.parse(fs.readFileSync(path.join(dir, '.agents', 'status', `${n}.json`), 'utf8'));
+    const reqLinked = unitJson('ob-guess').req === c8.no && unitJson('ob-given').req === q8.no && lb('step', '--unit', 'x', '--stage', 'a', '--req', 'abc').status !== 0
+      && L.withPct([rows().find((r) => r.no === c8.no)])[0].pct != null;
     for (const r of rows()) if (L.isOpen(r)) req('set', String(r.no), '--status', '완료');
     // 수준: off 면 아무것도 적지 않는다
     spawnSync(process.execPath, [path.join(KIT, 'bin', 'kedovi.js'), 'team-mode', 'enforce', 'req', 'off', '--team'], { cwd: dir, encoding: 'utf8' });
@@ -2293,8 +2318,8 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
     const vj = JSON.parse(av('version', '--json').stdout || '{}');
     const verOk = av('--version').stdout === `${kv}\n` && av('-g', '--version').stdout === `${kv}\n` && av('--version', '--ws').stdout.trim() === String(vj.workspace) && vj.cli === kv && !!vj.workspace && /이 워크스페이스 킷/.test(av('version').stdout);
     record('kedovi --version · version (설치판 · 워크스페이스 킷)', verOk, `설치판 · 킷 · json ${verOk}`);
-    record('요청 장부 (요청마다 기록 · 후보 맥락 판정 · 답변 끝 표 검사 · kedovi requests · 알림 제외 · 물음)', recorded && candidates && ackQuiet && attached && short && secret && subQuiet && notTopic && set && tableOk && blocked && withTable && loopSafe && cli && noneQuiet && midTurn && sysQuiet && asked && answered && follow && noRepeat && colloquial && off && wiredReq,
-      `후보로 기록 ${recorded} · 후보 (표 붙여 넣기 · 같은 말 · 하던 일 계속은 새로 안 적음 ${noNew} · 안 정하면 되돌림 ${/"decision":"block"/.test(undecided)} · #번호로 물으면 통과 ${!/"decision":"block"/.test(askedNo)} · 응이면 접수 ${promoted} · merge ${merged} · 정하면 조용 ${decidedQuiet}) ${candidates} · 맞장구 제외 ${ackQuiet} · 짧은 승인은 직전 요청에 ${attached} · 두 번째부터 한 줄 ${short} · 비밀값 가림 ${!!secret} · 서브에이전트 조용 ${subQuiet} · 진행 중 작업으로 안 봄 ${notTopic} · set ${set} · 표 ${tableOk} · 표 없으면 막음 ${blocked} · 표 있으면 통과 ${withTable} · 루프 방지 ${loopSafe} · kedovi requests ${cli} · 열린 요청 없으면 조용 ${noneQuiet} · 끼어 든 메시지 ${midTurn} · 알림 · 에이전트 메시지 · 예약 제외 ${sysQuiet} · 질문은 물음 · 표 밖 ${asked} · 답하면 닫힘 ${answered} · 질문 뒤 지시는 이어서 업무 ${follow} · 업무 차례만 표 요구 · 되풀이 금지 ${noRepeat} · 구어체 물음 · 조작 말 · 두 번 전송 (판정 ${kindOk} · 중복 ${dupQuiet} · 물음 차례 표 요구 없음 ${askTurns} · 조작 말 메모 ${ctl}) ${colloquial} · off ${off} · 훅 연결 ${wiredReq}`);
+    record('요청 장부 (요청마다 기록 · 후보 맥락 판정 · 답변 끝 표 검사 · kedovi requests · 알림 제외 · 물음)', recorded && candidates && reqLinked && ackQuiet && attached && short && secret && subQuiet && notTopic && set && tableOk && blocked && withTable && loopSafe && cli && noneQuiet && midTurn && sysQuiet && asked && answered && follow && noRepeat && colloquial && off && wiredReq,
+      `후보로 기록 ${recorded} · 진행판 단위에 요청 번호 ${reqLinked} · 후보 (표 붙여 넣기 · 같은 말 · 하던 일 계속은 새로 안 적음 ${noNew} · 안 정하면 되돌림 ${/"decision":"block"/.test(undecided)} · #번호로 물으면 통과 ${!/"decision":"block"/.test(askedNo)} · 응이면 접수 ${promoted} · merge ${merged} · 정하면 조용 ${decidedQuiet}) ${candidates} · 맞장구 제외 ${ackQuiet} · 짧은 승인은 직전 요청에 ${attached} · 두 번째부터 한 줄 ${short} · 비밀값 가림 ${!!secret} · 서브에이전트 조용 ${subQuiet} · 진행 중 작업으로 안 봄 ${notTopic} · set ${set} · 표 ${tableOk} · 표 없으면 막음 ${blocked} · 표 있으면 통과 ${withTable} · 루프 방지 ${loopSafe} · kedovi requests ${cli} · 열린 요청 없으면 조용 ${noneQuiet} · 끼어 든 메시지 ${midTurn} · 알림 · 에이전트 메시지 · 예약 제외 ${sysQuiet} · 질문은 물음 · 표 밖 ${asked} · 답하면 닫힘 ${answered} · 질문 뒤 지시는 이어서 업무 ${follow} · 업무 차례만 표 요구 · 되풀이 금지 ${noRepeat} · 구어체 물음 · 조작 말 · 두 번 전송 (판정 ${kindOk} · 중복 ${dupQuiet} · 물음 차례 표 요구 없음 ${askTurns} · 조작 말 메모 ${ctl}) ${colloquial} · off ${off} · 훅 연결 ${wiredReq}`);
   }
   // 답변 첫 줄 시각 (UserPromptSubmit): 기본 켜짐 · 팀 값 · 이 PC 값이 먼저 · kedovi timestamp · Claude 에만
   {

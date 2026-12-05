@@ -2,7 +2,8 @@
 // 작업 리더 진행판: 리더가 단계를 적고 메인 · 사용자가 표로 본다 (리더 · 그 팀원은 서브에이전트라 tmux 창이 없다). 실행: kedovi team step · kedovi team board
 /*
  * 명령
- *   step --unit <단위> --stage <단계> [--left "남은 단계,…"] [--done "끝난 것"] [--next "다음"] [--eta HH:MM]   리더가 단계마다 · vars.team.leadReportMinutes 분마다
+ *   step --unit <단위> --stage <단계> [--left "남은 단계,…"] [--done "끝난 것"] [--next "다음"] [--eta HH:MM] [--req <요청 번호>]   리더가 단계마다 · vars.team.leadReportMinutes 분마다
+ *     요청 번호: 이 단위가 맡은 사용자 요청 (요청 표 진행 % 가 그 요청의 단위들을 합친다). 안 주면 첫 기록 때 요청 장부에서 고른다 (이름이 맡은 에이전트와 같은 요청 → 진행 중인 가장 최근 요청)
  *   step --unit <단위> --end 완료|막힘|결정 필요 [--done …]                              최종 보고 때 닫는다
  *   board [--all] [--json]                                                                 단위마다 단계 · 끝난 것 · 다음 · 예상 종료 · 갱신 (닫힌 지 2시간 넘은 것은 --all 때만)
  * 저절로 닫힘: 리더가 끝난 뒤 10분 넘게 소식 없음 · 보고 주기 4배(최소 2시간) 넘게 소식 없음. 그 뒤 같은 단위에 step 하면 이어서 연다
@@ -201,6 +202,20 @@ function line(u, mins = reportMinutes()) {
   return `${u.unit} · ${u.endedAt ? `끝(${u.end})` : u.stage}${u.done ? ` · 끝난 것: ${u.done}` : ''}${!u.endedAt && u.next ? ` · 다음: ${u.next}` : ''}${eta ? ` · 예상 종료 ${eta}` : ''} · ${ago(u.updatedAt)}${stale ? ' ⚠ 소식 없음' : ''}`;
 }
 
+/** 단위가 맡은 요청 번호 추정: 요청 장부(메인 사용자)의 열린 업무 중 맡은 에이전트가 단위 이름과 같은 것 → 진행 중인 가장 최근 것 → 접수된 가장 최근 것. 모르면 null */
+function guessReq(unit) {
+  try {
+    const L = require('../lib/requests');
+    const id = require('../lib/workspace').devId(ROOT);
+    if (!id) return null;
+    const open = L.read(ROOT, id).filter((r) => L.isOpen(r) && L.isWork(r));
+    const norm = (x) => String(x || '').toLowerCase().replace(/[\s_]+/g, '-');
+    const named = open.filter((r) => norm(r.agent) === norm(unit)).pop();
+    const hit = named || open.filter((r) => r.status === '진행').pop() || open.filter((r) => r.status === '접수').pop();
+    return hit ? hit.no : null;
+  } catch { return null; }
+}
+
 function cmdStep() {
   const unit = opt('unit');
   if (!unit) die('--unit <단위 이름> 이 필요합니다');
@@ -228,6 +243,8 @@ function cmdStep() {
   if (stage && (stage !== u.stage || !from)) { u.stepAt = now; u.stageAt = now; }
   if (stage) u.stage = stage;
   for (const k of ['done', 'next', 'left']) if (opt(k) !== undefined) u[k] = opt(k);
+  const req = opt('req');
+  if (req !== undefined) { if (!/^#?\d+$/.test(req)) die('--req 는 요청 번호 (예: --req 513)'); u.req = Number(req.replace('#', '')); } else if (!u.req) u.req = guessReq(unit);
   if (eta) u.eta = eta;
   if (end) {
     u.end = end; u.endedAt = now;
@@ -274,4 +291,4 @@ if (require.main === module) {
   process.exit(c ? 2 : 0);
 }
 
-module.exports = { units, line, reportMinutes, staleEnd, markStopped, slug, stageKind, measured, estimate, etaText, factor, pace, readStats };
+module.exports = { guessReq, units, line, reportMinutes, staleEnd, markStopped, slug, stageKind, measured, estimate, etaText, factor, pace, readStats };

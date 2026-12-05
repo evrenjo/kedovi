@@ -75,6 +75,18 @@ try {
   const last = spoken()[spoken().length - 1];
   assert.strictEqual(last.text, `${path.basename(ws)}. 두 번째 일 끝.`);
   assert.strictEqual(last.rate, 220);
+  // 끝 무음: 기본 700ms (say [[slnc]] · espeak-ng SSML break), 바꾸기 · 끄기 · 재생 상한에 더함
+  assert.strictEqual(last.tail, 700);
+  assert.deepStrictEqual(S.playArgs('say', { text: '끝 통과', name: 'Yuna', rate: null, tail: 700 }), ['say', ['-v', 'Yuna', '끝 통과 [[slnc 700]]']]);
+  assert.deepStrictEqual(S.playArgs('espeak-ng', { text: 'a<b', name: 'x', tail: 500 })[1], ['-v', 'ko', '-m', '<speak>a&lt;b<break time="500ms"/></speak>']);
+  assert.deepStrictEqual(S.playArgs('say', { text: '끝', name: 'Yuna', tail: 0 })[1], ['-v', 'Yuna', '끝']);
+  assert.strictEqual(S.playLimit('가나', 700), S.playLimit('가나') + 700);
+  assert.strictEqual(voice('tail', '1200').status, 0);
+  assert.strictEqual(S.settingsOf(ws).tail, 1200);
+  assert.notStrictEqual(voice('tail', '9999').status, 0);
+  assert.ok(/끝 무음 1200ms/.test(voice().stdout));
+  assert.strictEqual(voice('tail', 'off').status, 0);
+  assert.strictEqual(S.settingsOf(ws).tail, 0);
   // 「스피커 꺼」 · here on (세션 id 를 줌) · 모두 끄기
   assert.strictEqual(JSON.parse(hook({ session_id: 's1', hook_event_name: 'UserPromptSubmit', prompt: '/음성 꺼' })).decision, 'block');
   assert.ok(!S.isOn(ws, 's1'));
