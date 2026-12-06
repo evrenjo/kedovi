@@ -10,6 +10,8 @@
  * Stop (메인): 이번 요청 중 끼어 든 메시지(hooks/mid-turn-messages.js 와 같은 방식)도 적는다. 이번 차례 후보를 정하지도 묻지도(답에 #번호) 않았으면 한 번 되돌린다.
  *   표 검사는 이번 차례에 업무가 생겼을 때만 (후보를 업무로 정함 · 이어 붙인 승인 · 같은 말 · 응으로 올림).
  *   열린 요청(완료 · 취소 아님)이 있는데 마지막 답변에 요청 표(코드 블록 고정폭 머리 「번호 상태 맡은 요청 결과」 + ─ 줄, 또는 마크다운 머리 「| 번호 | 요청 | … 상태 … |」)가 없으면 한 번 되돌려 붙이게 한다 (stop_hook_active 면 통과)
+ * 기록 방식 agents.requestsMode (kedovi requests mode): auto = 위처럼 저절로 · explicit = 「요청작업으로 남겨줘」 · 「토픽으로 관리해」 라고 할 때만 적게 하고(적었는지 Stop 이 한 번 본다), 이미 적은 업무에 붙는 짧은 승인만 이어 붙임
+ *   · 안 정함 = explicit 처럼 조용히 두고, 업무로 보이는 첫 말에서 세션마다 한 번 「요청 작업으로 남겨 추적할까요?」 를 묻게 한다
  * 수준 agents.enforce.requestLedger: block(기본, 기록 + 표 검사) · warn(기록만) · off(아무것도 안 함). 팀원 · 서브에이전트에서는 돌지 않는다
  */
 'use strict';
@@ -38,6 +40,32 @@ if (require.main === module) {
     if (!id) return;
     const sid = safeId(input.session_id);
 
+    const mode = L.modeOf(ROOT);
+    if (ev === 'UserPromptSubmit' && mode !== 'auto') {
+      // 말할 때만 (explicit) · 안 정함: 업무로 보이는 말을 저절로 적지 않는다
+      const tf = sid ? path.join(stateDir(ROOT), `${sid}.reqturn.json`) : null;
+      const k = L.kindOf(input.prompt, input);
+      if (['skip', 'system', 'paste'].includes(k)) return;
+      const said = String(input.prompt || '').replace(/<pasted_content[\s\S]*?<\/pasted_content[^>]*>/g, '');
+      if (L.EXPLICIT_RE.test(said)) {
+        if (tf) save(tf, { kind: 'explicit', nos: [], count: L.read(ROOT, id).length, at: Date.now() });
+        return context(`📋 요청 장부에 적어 달라는 말입니다: kedovi requests add "<업무 한 줄>" 로 적는다 (이 말 자체가 아니라 대화에서 가리키는 일을 한 줄로). 답에 번호(#n)를 알린다.${L.TOPIC_RE.test(said) ? ` 「토픽」 이라 했으니 그 일의 작업 기록(handoffs/${id}/topics/<작업>.md, kedovi handoff topic 이 이름 후보를 준다)도 만들어 결정 · 상태를 이어 쓴다.` : ''} ${howTo(ROOT, '<번호>')}`);
+      }
+      // 이미 적은 업무는 계속 추적한다: 짧은 승인 · 「하던 거 계속」 은 열린 직전 업무에
+      if (k === 'go' && L.read(ROOT, id).some((x) => L.isOpen(x) && L.isWork(x))) {
+        const r = L.record(ROOT, id, input.prompt, {}, input);
+        if (tf) save(tf, { kind: r.kind, nos: [], at: Date.now() });
+        return r.row && r.kind === 'go' ? context(`📋 직전 요청 #${r.row.no} 에 이어 붙임 (kedovi requests)`) : undefined;
+      }
+      if (tf) save(tf, { kind: 'none', nos: [], at: Date.now() });
+      if (mode === null && k === 'new' && sid) {
+        const asked = path.join(stateDir(ROOT), `${sid}.reqmode.asked`);
+        if (fs.existsSync(asked)) return;
+        save(asked, 1);
+        return context('📋 요청 기록 방식을 아직 정하지 않았습니다 (이 세션에서 한 번만 묻는다). 이번 답 끝에 선택지 질문으로 묻는다: 「요청을 요청 작업으로 남겨 진행 · 결과를 추적할까요?」 · 예(자동) → kedovi requests mode auto 를 실행하고 이번 요청이 업무면 kedovi requests add "<업무 한 줄>" · 아니요(말할 때만) → kedovi requests mode explicit (사용자가 「요청작업으로 남겨줘」 · 「토픽으로 관리해」 라고 할 때만 적는다). 답이 없으면 이번 세션은 적지 않는다');
+      }
+      return;
+    }
     if (ev === 'UserPromptSubmit') {
       const r = L.record(ROOT, id, input.prompt, {}, input);
       if (r.kind === 'dup') return; // 같은 말이 30초 안에 다시 옴: 앞 차례 기록 그대로
@@ -66,7 +94,7 @@ if (require.main === module) {
     const nos = [...(turn.nos || [])];
     // 끼어 든 메시지도 적는다 (이미 적은 것은 delivery id 로 건너뜀)
     let midGo = false;
-    if (input.transcript_path && sid) {
+    if (input.transcript_path && sid && mode === 'auto') {
       let mids = [];
       try { mids = require('./mid-turn-messages').midTurn(input.transcript_path); } catch { /* 옛 훅 */ }
       const f = path.join(stateDir(ROOT), `${sid}.reqmid.json`);
@@ -81,9 +109,11 @@ if (require.main === module) {
     const rows = L.read(ROOT, id);
     const msg = String(input.last_assistant_message || '');
     // 이번 차례 후보를 정하지도 묻지도(답에 #번호) 않았으면 한 번 되돌린다
+    // 적어 달라고 했는데 장부에 새 줄이 없으면 한 번 되돌린다
+    if (turn.kind === 'explicit' && rows.length <= Number(turn.count || 0)) return block(`사용자가 요청 장부에 적어 달라고 했는데 새 줄이 없습니다. kedovi requests add "<업무 한 줄>" 로 적고 번호를 알린다. 끄기: kedovi team-mode enforce req off`);
     const pending = rows.filter((r) => nos.includes(r.no) && L.isCand(r) && !new RegExp(`#${r.no}(?!\\d)`).test(msg));
     // 표는 이번 차례에 업무가 생겼을 때만 (후보를 업무로 정함 · 이어 붙인 승인 · 같은 말 · 응으로 올림). 질문 · 알림 차례에 매번 붙이면 답이 되풀이된다
-    const work = midGo || ['go', 'again', 'promote'].includes(turn.kind) || rows.some((r) => nos.includes(r.no) && L.isOpen(r) && L.isWork(r));
+    const work = midGo || ['go', 'again', 'promote', 'explicit'].includes(turn.kind) || rows.some((r) => nos.includes(r.no) && L.isOpen(r) && L.isWork(r));
     const t = L.table(rows, 12, L.formatOf(ROOT));
     const needTable = work && t && !L.TABLE_RE.test(msg);
     if (!pending.length && !needTable) return;

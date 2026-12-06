@@ -626,6 +626,8 @@ record('금지 문자열(프로젝트 이름)', hits.length === 0, hits.length ?
   // 붙여 준 실제 대화: 「45, 50, 51, 52 다 된거임?」 (사용자는 개발이 끝나고 반영만 남았는지 물음) → 나눠 답하기 · 되묻기도 첫 줄 답으로
   e['맥락 답 (나눠 답하기 · 되묻기)'] = q('45, 50, 51, 52 다 된거임?') && af('개발 · 검사는 끝났고 남은 건 push · 배포입니다.') && af('네, 코드는 끝났고 남은 건 push 입니다.') && af('코드 기준이면 예, 화면 반영 기준이면 아니오입니다. 어느 쪽이 궁금하세요?') && !af('코드를 정리했습니다.')
     && /직전 대화에서 사용자가 무엇을 확인하려는지/.test(hook('UserPromptSubmit', { prompt: '45, 50, 51, 52 다 된거임?' }));
+  // 실제로 답했는데 막혀 같은 답이 두 번 나간 첫 문장 (이어 말하는 꼴 · 설명으로 맺는 꼴)
+  e['이어 말하는 답 · 설명으로 맺는 답'] = ['시점 제약은 없지만 시간대는 한산할 때가 좋습니다.', '#72는 머지 뒤에 닫히지 않고 남은 것입니다.', '배포는 됩니다만 태그는 따로 답니다.', '설정 값이 없어서 그렇습니다. 원인은 …'].every(af) && !af('먼저 로그를 확인해 보겠습니다.') && !af('파일을 열어 봤습니다.');
   const bad = '문서를 고쳤고 커밋했습니다.\n\n참고로 문제는 없어 보입니다.';
   e['막기 (기본): 마지막 답변 글'] = /마지막 보고 첫 줄에 그 답을 다시/.test(hook('UserPromptSubmit', { prompt: '이거 문제없지 않나?' })) && /마지막 답변 글의 첫 문장/.test(hook('Stop', { last_assistant_message: bad })) && !hook('UserPromptSubmit', { prompt: '배포해줘' });
   cli('team-mode', 'enforce', 'answer', 'warn', '--team');
@@ -633,7 +635,8 @@ record('금지 문자열(프로젝트 이름)', hits.length === 0, hits.length ?
   e['알림 설정은 막지 않음'] = !hook('Stop', { last_assistant_message: bad });
   e['막기 설정'] = cli('team-mode', 'enforce', 'answer', 'block', '--team').status === 0 && /질문에 먼저 답하기  막기/.test(cli('team-mode').stdout);
   hook('UserPromptSubmit', { prompt: '이거 문제없지 않나?' });
-  e['막기: 답 없으면 한 번'] = /"decision":"block"/.test(hook('Stop', { last_assistant_message: bad })) && !hook('Stop', { last_assistant_message: bad });
+  const once = hook('Stop', { last_assistant_message: bad });
+  e['막기: 답 없으면 한 번 · 답 한 줄만'] = /"decision":"block"/.test(once) && /다시 쓰지 않습니다/.test(once) && /답 한 줄/.test(once) && !hook('Stop', { last_assistant_message: bad });
   hook('UserPromptSubmit', { prompt: '이거 맞아?' });
   e['막기: 답했으면 통과'] = !hook('Stop', { last_assistant_message: '네, 맞습니다. 두 값이 같습니다.' });
   hook('UserPromptSubmit', { prompt: '배포해줘' });
@@ -1114,7 +1117,7 @@ if (fs.existsSync(EXPORT_JS) && fs.existsSync(path.join(KIT, 'public', '.github'
   const long = Array.from({ length: 30 }, (_, i) => `줄 ${i}`).join('\n');
   lh('UserPromptSubmit', { prompt: '고쳐줘' });
   const b = lh('Stop', { last_assistant_message: long });
-  p['긴 답 한 번 되돌림'] = /"block"/.test(b) && /kedovi report new/.test(b) && !lh('Stop', { last_assistant_message: long });
+  p['긴 답 한 번 되돌림 · 링크 한 줄만'] = /"block"/.test(b) && /kedovi report new/.test(b) && /다시 쓰지 않습니다/.test(b) && /「자세히: <링크>」 한 줄만/.test(b) && !lh('Stop', { last_assistant_message: long });
   lh('UserPromptSubmit', { prompt: '고쳐줘' });
   p['링크 있으면 · 짧으면 통과'] = !lh('Stop', { last_assistant_message: `${long}\n자세히: http://127.0.0.1:8700/reports/x.html` }) && !lh('Stop', { last_assistant_message: '끝났습니다.\n- a' });
   lh('UserPromptSubmit', { prompt: '전부 자세히 보여줘' });
@@ -2216,6 +2219,25 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
     const req = (...a) => spawnSync(process.execPath, [path.join(dir, 'packs', 'core', 'bin', 'requests.js'), ...a], { cwd: dir, encoding: 'utf8' });
     const L = require(path.join(dir, 'packs', 'core', 'lib', 'requests.js'));
     const rows = () => L.read(dir, id || 'kim');
+    // 기록 방식: 안 정함 = 조용히 두고 세션마다 한 번 물음 · explicit = 「요청작업으로 남겨줘」 · 「토픽으로 관리해」 때만 · auto = 저절로
+    const m = {};
+    m['안 정함 기본'] = L.modeOf(dir) === null;
+    const ask1 = rl('UserPromptSubmit', 'mode-1', { prompt: '결제 화면 버튼 색 바꿔 줘' });
+    m['안 정함: 한 번 묻고 안 적음'] = /한 번만 묻는다/.test(ask1) && /kedovi requests mode auto/.test(ask1) && rows().length === 0 && !rl('UserPromptSubmit', 'mode-1', { prompt: '알림 문구도 고쳐 줘' }).trim() && rows().length === 0;
+    m['물음은 묻지 않음'] = !rl('UserPromptSubmit', 'mode-2', { prompt: '이거 개발은 다 끝나고 운영 배포만 하면 됐었나?' }).trim();
+    const ex = rl('UserPromptSubmit', 'mode-3', { prompt: '이거 내 토픽으로 관리해' });
+    m['말하면 적게 함 · 토픽'] = /kedovi requests add/.test(ex) && /작업 기록/.test(ex) && /"decision":"block"/.test(rl('Stop', 'mode-3', { last_assistant_message: '알겠습니다.' }));
+    req('add', '결제 화면 버튼 색', '--agent', '메인');
+    m['add --agent 값은 글에 안 섞임'] = rows().length === 1 && rows()[0].text === '결제 화면 버튼 색';
+    rl('UserPromptSubmit', 'mode-4', { prompt: '요청작업으로 남겨줘' });
+    req('add', '알림 문구');
+    m['적고 표 붙이면 통과'] = !/"decision":"block"/.test(rl('Stop', 'mode-4', { last_assistant_message: `#2 로 적었습니다.\n\n${req('table').stdout}` }));
+    m['mode 명령'] = req('mode', 'explicit').status === 0 && L.modeOf(dir) === 'explicit' && /말할 때만/.test(req('mode').stdout) && !rl('UserPromptSubmit', 'mode-5', { prompt: '로그인 화면 고쳐 줘' }).trim()
+      && req('mode', 'ask').status === 0 && L.modeOf(dir) === null && req('mode', 'nope').status !== 0;
+    m['물음 꼴 업무 낱말'] = L.kindOf('운영 배포만 하면 됬었나?') === 'ask' && L.kindOf('머지했어?') === 'ask' && L.kindOf('배포해줄래?') === 'new' && L.kindOf('로그인 화면 추가') === 'new';
+    const modes = Object.values(m).every(Boolean);
+    fs.rmSync(L.fileOf(dir, id || 'kim'), { force: true });
+    req('mode', 'auto');
     const first = rl('UserPromptSubmit', 'req-1', { prompt: '주문 목록 화면에서 합계가 틀려요. 고쳐 주세요' });
     const recorded = /후보 #1 로 기록/.test(first) && /kedovi requests set 1 --status 접수/.test(first) && /merge 1/.test(first) && rows().length === 1 && rows()[0].agent === '메인' && rows()[0].status === '후보';
     req('set', '1', '--status', '접수'); // 에이전트가 맥락으로 업무라고 정함
@@ -2318,8 +2340,8 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
     const vj = JSON.parse(av('version', '--json').stdout || '{}');
     const verOk = av('--version').stdout === `${kv}\n` && av('-g', '--version').stdout === `${kv}\n` && av('--version', '--ws').stdout.trim() === String(vj.workspace) && vj.cli === kv && !!vj.workspace && /이 워크스페이스 킷/.test(av('version').stdout);
     record('kedovi --version · version (설치판 · 워크스페이스 킷)', verOk, `설치판 · 킷 · json ${verOk}`);
-    record('요청 장부 (요청마다 기록 · 후보 맥락 판정 · 답변 끝 표 검사 · kedovi requests · 알림 제외 · 물음)', recorded && candidates && reqLinked && ackQuiet && attached && short && secret && subQuiet && notTopic && set && tableOk && blocked && withTable && loopSafe && cli && noneQuiet && midTurn && sysQuiet && asked && answered && follow && noRepeat && colloquial && off && wiredReq,
-      `후보로 기록 ${recorded} · 진행판 단위에 요청 번호 ${reqLinked} · 후보 (표 붙여 넣기 · 같은 말 · 하던 일 계속은 새로 안 적음 ${noNew} · 안 정하면 되돌림 ${/"decision":"block"/.test(undecided)} · #번호로 물으면 통과 ${!/"decision":"block"/.test(askedNo)} · 응이면 접수 ${promoted} · merge ${merged} · 정하면 조용 ${decidedQuiet}) ${candidates} · 맞장구 제외 ${ackQuiet} · 짧은 승인은 직전 요청에 ${attached} · 두 번째부터 한 줄 ${short} · 비밀값 가림 ${!!secret} · 서브에이전트 조용 ${subQuiet} · 진행 중 작업으로 안 봄 ${notTopic} · set ${set} · 표 ${tableOk} · 표 없으면 막음 ${blocked} · 표 있으면 통과 ${withTable} · 루프 방지 ${loopSafe} · kedovi requests ${cli} · 열린 요청 없으면 조용 ${noneQuiet} · 끼어 든 메시지 ${midTurn} · 알림 · 에이전트 메시지 · 예약 제외 ${sysQuiet} · 질문은 물음 · 표 밖 ${asked} · 답하면 닫힘 ${answered} · 질문 뒤 지시는 이어서 업무 ${follow} · 업무 차례만 표 요구 · 되풀이 금지 ${noRepeat} · 구어체 물음 · 조작 말 · 두 번 전송 (판정 ${kindOk} · 중복 ${dupQuiet} · 물음 차례 표 요구 없음 ${askTurns} · 조작 말 메모 ${ctl}) ${colloquial} · off ${off} · 훅 연결 ${wiredReq}`);
+    record('요청 장부 (기록 방식 · 요청마다 기록 · 후보 맥락 판정 · 답변 끝 표 검사 · kedovi requests · 알림 제외 · 물음)', modes && recorded && candidates && reqLinked && ackQuiet && attached && short && secret && subQuiet && notTopic && set && tableOk && blocked && withTable && loopSafe && cli && noneQuiet && midTurn && sysQuiet && asked && answered && follow && noRepeat && colloquial && off && wiredReq,
+      `기록 방식 (${Object.entries(m).map(([k, v]) => `${k} ${v}`).join(' · ')}) · 후보로 기록 ${recorded} · 진행판 단위에 요청 번호 ${reqLinked} · 후보 (표 붙여 넣기 · 같은 말 · 하던 일 계속은 새로 안 적음 ${noNew} · 안 정하면 되돌림 ${/"decision":"block"/.test(undecided)} · #번호로 물으면 통과 ${!/"decision":"block"/.test(askedNo)} · 응이면 접수 ${promoted} · merge ${merged} · 정하면 조용 ${decidedQuiet}) ${candidates} · 맞장구 제외 ${ackQuiet} · 짧은 승인은 직전 요청에 ${attached} · 두 번째부터 한 줄 ${short} · 비밀값 가림 ${!!secret} · 서브에이전트 조용 ${subQuiet} · 진행 중 작업으로 안 봄 ${notTopic} · set ${set} · 표 ${tableOk} · 표 없으면 막음 ${blocked} · 표 있으면 통과 ${withTable} · 루프 방지 ${loopSafe} · kedovi requests ${cli} · 열린 요청 없으면 조용 ${noneQuiet} · 끼어 든 메시지 ${midTurn} · 알림 · 에이전트 메시지 · 예약 제외 ${sysQuiet} · 질문은 물음 · 표 밖 ${asked} · 답하면 닫힘 ${answered} · 질문 뒤 지시는 이어서 업무 ${follow} · 업무 차례만 표 요구 · 되풀이 금지 ${noRepeat} · 구어체 물음 · 조작 말 · 두 번 전송 (판정 ${kindOk} · 중복 ${dupQuiet} · 물음 차례 표 요구 없음 ${askTurns} · 조작 말 메모 ${ctl}) ${colloquial} · off ${off} · 훅 연결 ${wiredReq}`);
   }
   // 답변 첫 줄 시각 (UserPromptSubmit): 기본 켜짐 · 팀 값 · 이 PC 값이 먼저 · kedovi timestamp · Claude 에만
   {

@@ -7,7 +7,8 @@
  *     진행은 진행판(kedovi team board)에 맡은 에이전트와 같은 이름 · 「#번호」 로 시작하는 단위가 있으면 저절로 계산된다
  *   merge <후보 번호> <업무 번호>                                                      후보를 열린 업무에 붙인다 (같은 일을 다시 말함 · 이어서 하라는 말)
  *   table                                                                              열린 요청 표 (답변 끝에 붙이는 모양)
- *   add "<요청>"                                                                       손으로 한 줄 더하기 (훅이 못 본 요청)
+ *   add "<요청>" [--agent 이름]                                                        손으로 한 줄 더하기 (훅이 못 본 요청 · 「요청작업으로 남겨줘」)
+ *   mode [auto|explicit|ask] [--team]                                                  기록 방식: auto = 업무로 보이는 말을 저절로 · explicit = 「요청작업으로 남겨줘」 · 「토픽으로 관리해」 라고 말할 때만 · ask = 안 정함(세션마다 한 번 물음)
  * 장부 = handoffs/<id>/topics/요청-목록.md. 요청 시작 훅(hooks/request-ledger.js)이 자동으로 적고, 열린 요청이 있으면 답변 끝 표를 검사한다
  */
 'use strict';
@@ -70,10 +71,29 @@ function cmdMerge() {
 }
 
 function cmdAdd() {
-  const text = argv.slice(1).filter((a) => !a.startsWith('--')).join(' ');
+  const text = argv.slice(1).filter((a, i, all) => !a.startsWith('--') && !(all[i - 1] || '').startsWith('--')).join(' ');
   if (!text.trim()) die('요청 내용이 필요합니다: kedovi requests add "<요청>"');
   const r = L.add(ROOT, me(), text, { agent: opt('agent') || '메인' }); // 손으로 더한 것은 업무 (후보 아님)
   console.log(`✔ #${r.no} ${r.text}`);
+  return 0;
+}
+
+const MODE_TEXT = { auto: '자동 (업무로 보이는 말을 후보로 적고 에이전트가 맥락으로 정함)', explicit: '말할 때만 (「요청작업으로 남겨줘」 · 「토픽으로 관리해」)', null: '안 정함 (세션마다 한 번 물음, 그 사이는 말할 때만처럼 조용히)' };
+function cmdMode() {
+  const fs = require('fs');
+  const team = has('team');
+  const want = argv.slice(1).find((a) => !a.startsWith('--'));
+  if (!want) { console.log(`요청 기록 방식: ${MODE_TEXT[L.modeOf(ROOT)]}\n  바꾸기: kedovi requests mode auto|explicit|ask [--team]`); return 0; }
+  if (![...L.MODES, 'ask'].includes(want)) die('사용법: kedovi requests mode auto|explicit|ask [--team]');
+  const f = team ? path.join(ROOT, 'workspace.json') : path.join(ROOT, '.agents', 'local.json');
+  let j = {};
+  try { j = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { if (team) die('workspace.json 을 읽지 못했습니다'); }
+  const agents = { ...(j.agents || {}) };
+  if (want === 'ask') delete agents.requestsMode; else agents.requestsMode = want;
+  j.agents = agents;
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, `${JSON.stringify(j, null, 2)}\n`);
+  console.log(`✔ ${team ? '팀 기본값(workspace.json. commit · push 하면 팀 적용)' : '이 PC(.agents/local.json)'}: ${MODE_TEXT[want === 'ask' ? null : want]}`);
   return 0;
 }
 
@@ -84,6 +104,7 @@ if (require.main === module) {
   if (c === 'merge') process.exit(cmdMerge());
   if (c === 'table') process.exit(cmdTable());
   if (c === 'add') process.exit(cmdAdd());
-  console.log(require('fs').readFileSync(__filename, 'utf8').split('\n').slice(3, 11).map((l) => l.replace(/^ \* ?/, '')).join('\n'));
+  if (c === 'mode') process.exit(cmdMode());
+  console.log(require('fs').readFileSync(__filename, 'utf8').split('\n').slice(3, 12).map((l) => l.replace(/^ \* ?/, '')).join('\n'));
   process.exit(2);
 }

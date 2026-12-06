@@ -107,7 +107,7 @@
  *   kedovi usage [--json] · continue [<%>]   주간 사용량 속도 · 오늘 몫(남은 한도를 초기화까지 고르게): 사용률 · 단계 · 줄어든 상한. continue = 오늘 몫을 더 허용 (Pro · Max · Ultra 공통)
  *   kedovi team-mode enforce pace off|warn|block [--team]   주간 사용량 속도 조절 (Claude Code): 빠르면 상한을 줄이고 절약 단계에서 implementer-deep 밖의 Opus 호출을 Sonnet 으로 바꿔 띄운다 (기본 막기, warn 이면 알림만)
  *   kedovi team-mode enforce hold off|block [--team]   작업 리더 붙잡기 (Claude Code): 리더가 자기 팀원이 도는 채 끝내려 하면 한 번 되돌린다 (기본 막기)
- *   kedovi requests [list [--all] [--json] · set <번호> [--status 후보|접수|진행|완료|보류|취소|물음|답함] [--agent 이름] [--progress 0~100] [--result "결과"] · merge <후보> <업무> · table · add "<요청>"]   요청 장부: 사용자 요청마다 번호 · 맡은 에이전트 · 상태 · 진행(%) · 결과 (요청 시작 훅이 후보로 적고 에이전트가 맥락으로 업무 · 합침 · 업무 아님을 정함, handoffs/<id>/topics/요청-목록.md. 알림 · 에이전트 메시지는 빼고 질문은 물음으로). 열린 업무가 있으면 답변 끝에 표
+ *   kedovi requests [list [--all] [--json] · set <번호> [--status 후보|접수|진행|완료|보류|취소|물음|답함] [--agent 이름] [--progress 0~100] [--result "결과"] · merge <후보> <업무> · table · add "<요청>" · mode [auto|explicit|ask] [--team]]   요청 장부 (기록 방식 mode: 저절로 · 「요청작업으로 남겨줘」 라고 할 때만, 안 정하면 세션마다 한 번 물음): 사용자 요청마다 번호 · 맡은 에이전트 · 상태 · 진행(%) · 결과 (요청 시작 훅이 후보로 적고 에이전트가 맥락으로 업무 · 합침 · 업무 아님을 정함, handoffs/<id>/topics/요청-목록.md. 알림 · 에이전트 메시지는 빼고 질문은 물음으로). 열린 업무가 있으면 답변 끝에 표
  *   kedovi team-mode enforce library off|warn [--team]   조사 전 모은 자료: 웹 검색 · 주소 읽기 · 조사 요청 때 ai-docs · 자료실에서 맞는 자료를 먼저 알린다 (기본 알림)
  *   kedovi team-mode enforce req off|warn|block [--team]   요청 장부 (Claude Code): 요청 기록 + 열린 요청이 있는데 답변 끝에 요청 표가 없으면 한 번 되돌린다 (기본 막기, warn 은 기록만)
  *   kedovi draft list · template <형식> · check --file F [--type 형식] [--repo R] · config --file F   사람이 읽는 글의 틀과 올리기 전 검사, 환경 · 설정 파일 주석 검사: 형식 task(작업 항목) · bug(결함) · mr · done(완료 댓글) · weekly(주간보고) · report(보고 · 위키) · plan(기획 문서). 빈칸 자리표시자 · 필수 절 · 긴 글머리 · 이 PC 에만 있는 것
@@ -983,7 +983,7 @@ async function chooseRoleModels(root, tool, scope) {
   return changed;
 }
 
-const KEEP_LOCAL = ['access', 'plans', 'gatewayTrust', 'limits', 'mode', 'prefer', 'enforce', 'requestsFormat'];
+const KEEP_LOCAL = ['access', 'plans', 'gatewayTrust', 'limits', 'mode', 'prefer', 'enforce', 'requestsFormat', 'requestsMode'];
 /** 이 PC 의 직접 지정 내려놓기 — 'all' = 프로필·직접 지정 전부(팀 값을 따른다), 도구 이름 = 그 도구의 메인 모델만 */
 function dropLocalPicks(root, what) {
   const local = readLocal(root);
@@ -3163,7 +3163,8 @@ function cmdTeamMode(argv) {
     const rf = ((readLocal(root).agents || {}).requestsFormat) || (t.requestsFormat) || 'codeblock';
     console.log(`  요청 표 모양  ${rf === 'markdown' ? '마크다운 표' : '코드 블록 고정폭 표'}${(readLocal(root).agents || {}).requestsFormat ? ' (이 PC)' : t.requestsFormat ? ' (팀)' : ' (기본)'} · 답변 끝 요청 표 (코드 블록은 폰 리모트 컨트롤에서도 한 덩어리) · 바꾸기: kedovi team-mode requests-format codeblock|markdown [--team]`);
     console.log(`  조사 전 자료  ${enLine('libraryFirst')} · 웹 검색 · 주소 읽기 · 조사 요청 때 모은 자료(ai-docs · docs-site/자료실)에서 맞는 것을 먼저 알림 · 찾기: kedovi library find · 바꾸기: kedovi team-mode enforce library off|warn [--team]`);
-    console.log(`  요청 장부  ${enLine('requestLedger')} · 업무로 보이는 말을 후보로 적어 에이전트가 맥락으로 정하게 하고(새 업무 · 열린 업무에 합침 · 업무 아님, 애매하면 등록할지 한 줄 질문) 번호 · 맡은 에이전트 · 상태 · 진행 · 결과를 적고(handoffs/<id>/topics/요청-목록.md), 후보를 정하지 않았거나 열린 요청이 있는데 답변 끝에 표가 없으면 한 번 되돌리기 (Claude Code, warn 이면 기록만) · 보기: kedovi requests · 바꾸기: kedovi team-mode enforce req off|warn|block [--team]`);
+    const rm = ((readLocal(root).agents || {}).requestsMode) || t.requestsMode;
+    console.log(`  요청 장부  ${enLine('requestLedger')} · 기록 방식 ${rm === 'auto' ? '자동' : rm === 'explicit' ? '말할 때만' : '안 정함 (세션마다 한 번 물음)'} (kedovi requests mode auto|explicit|ask) · 자동이면 업무로 보이는 말을 후보로 적어 에이전트가 맥락으로 정하게 하고(새 업무 · 열린 업무에 합침 · 업무 아님, 애매하면 등록할지 한 줄 질문) 번호 · 맡은 에이전트 · 상태 · 진행 · 결과를 적고(handoffs/<id>/topics/요청-목록.md), 후보를 정하지 않았거나 열린 요청이 있는데 답변 끝에 표가 없으면 한 번 되돌리기 (Claude Code, warn 이면 기록만) · 보기: kedovi requests · 바꾸기: kedovi team-mode enforce req off|warn|block [--team]`);
     console.log(`  리뷰 전 검사  ${enLine('checkBeforeReview')} · 리뷰를 맡기는 지시서에 「검사: <명령> 통과」 줄이 없으면 · 바꾸기: kedovi team-mode enforce check off|warn|block [--team]`);
     console.log('  요금제 바꾸기: kedovi ai (화면) · kedovi ai plan claude|gpt <요금제>');
     console.log('  자세히: CLAUDE.local.md · AGENTS.override.md 의 「팀 구성」 (역할 목록 · 쓸 수 있는 모델)');

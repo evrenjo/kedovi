@@ -30,6 +30,21 @@ const TABLE_HEAD = '| 번호 | 요청 | 맡은 에이전트 | 상태 | 진행 | 
 const TABLE_RE = /^\s*\|\s*번호\s*\|\s*요청\s*\|[^\n]*상태[^\n]*\|\s*$|^\s*번호\s+상태\s+맡은\s+요청\s+(?:진행\s+)?결과\s*\n\s*─+/m;
 const FORMATS = ['codeblock', 'markdown'];
 /** 표 모양: 이 PC(.agents/local.json agents.requestsFormat) → 팀(workspace.json) → codeblock. 리모트 컨트롤(폰)이 마크다운 표를 행마다 카드로 펼치는 것을 피한다 */
+/**
+ * 기록 방식 (agents.requestsMode, 이 PC .agents/local.json → 팀 workspace.json): auto = 업무로 보이는 말을 후보로 적고 에이전트가 정함
+ *   · explicit = 사용자가 「요청작업으로 남겨줘」 · 「토픽으로 관리해」 처럼 말할 때만 적음 · null = 아직 안 정함 (세션마다 한 번 물음, 그 사이는 explicit 처럼 조용히)
+ */
+const MODES = ['auto', 'explicit'];
+function modeOf(root) {
+  const rd = (f) => { try { return JSON.parse(require('fs').readFileSync(f, 'utf8')); } catch { return {}; } };
+  const p = require('path');
+  for (const f of [p.join(root || '.', '.agents', 'local.json'), p.join(root || '.', 'workspace.json')]) { const v = ((rd(f).agents) || {}).requestsMode; if (MODES.includes(v)) return v; }
+  return null;
+}
+// 사용자가 직접 기록을 부탁한 말: 「요청작업으로 남겨줘」 · 「내 토픽으로 관리해」 · 「요청 목록에 올려」
+const EXPLICIT_RE = /(?:요청\s*작업|요청\s*목록|요청\s*장부|작업\s*목록|토픽)[^\n]{0,20}?(?:남겨|등록|기록|관리|추적|올려|넣어|적어)/;
+const TOPIC_RE = /토픽/;
+
 function formatOf(root) {
   const rd = (f) => { try { return JSON.parse(require('fs').readFileSync(f, 'utf8')); } catch { return {}; } };
   const p = require('path');
@@ -104,6 +119,10 @@ const GO_RE = /^(진행(해|해줘|하자|해요|해 ?주세요)?|계속(해|해
 const SYSTEM_RE = /^\s*(?:<task-notification>|<teammate-message\b|<agent-message\b|<cross-session-message\b|Another Claude session sent a message|\[SYSTEM NOTIFICATION|<system-reminder>|<local-command-(?:stdout|stderr|caveat)>|<command-(?:name|message)>|<bash-(?:stdout|stderr)>|Caveat: The messages below were generated)/i;
 // 업무 요청 말: 이것이 있으면 물음 꼴이어도 업무로 본다
 const WORK_RE = /(?:해\s*(?:줘|주세요|주라|줄래|봐|보자)|하자|고쳐|바꿔|만들어|추가|넣어|빼\s*(?:줘|주세요)|지워|삭제해|배포|진행해|올려|커밋|머지|부탁|정리해|확인해\s*(?:줘|주세요)|찾아\s*(?:줘|봐)|분석해|조사해|작성해|구현|적용해|반영해|설치해|붙여|돌려\s*(?:줘|봐))/;
+// 업무 이름 낱말(배포 · 추가 · 구현 · 커밋 · 머지 · 부탁): 물음 꼴로 끝나는 말에서는 업무 말로 치지 않는다 (「배포만 하면 됐었나?」 는 물음)
+const WORK_NOUN_RE = /(?:추가|배포|커밋|머지|부탁|구현)(?!\s*(?:해|하자|합시다|진행))/g;
+// 끝이 물음 꼴: 물음표 · 물음 어미
+const ASK_END_RE = /(?:[?？]|(?:나요|까요|니|냐|는지|인지|인가요?|던가|는가|죠|지요|ㄹ까|을까|일까|어때|어때요|었나|았나|였나|됐나|됬나|맞나|되나|없나|있나|않나|건가|거임|임)\s*[.~!]*)$/;
 // 묻는 동사: 「알아줘 · 알아봐 · 설명해줘 · 알려줘 · 보여줘」 는 업무 말(해줘)에 걸리지 않게 업무 판정 전에 뺀다
 const ASK_VERB_RE = /(?:알아\s*(?:줘|봐|봐\s*줘|주세요|봐\s*주세요)|설명해\s*(?:줘|주세요|봐)|(?:알려|보여)\s*(?:줘|주세요))/g;
 // 물음 꼴: 물음표(문장 중간도) · 물음 어미 · 물음 낱말(얼마 · 어디 · 왜 · 궁금 …) · 「맞음 · 됨 · 되나 · 없나 · 있나 · 이상한데」 · 묻는 동사
@@ -147,7 +166,8 @@ function kindOf(text, meta = {}) {
   if (PASTE_RE.test(raw)) return 'paste';
   if (s.length <= 20 && ACK_RE.test(s)) return 'ack';
   if (s.length <= 20 && GO_RE.test(s)) return 'go';
-  const work = WORK_RE.test(s.replace(ASK_VERB_RE, ' '));
+  const asked = ASK_END_RE.test(s);
+  const work = WORK_RE.test((asked ? s.replace(WORK_NOUN_RE, ' ') : s).replace(ASK_VERB_RE, ' '));
   if (CONT_RE.test(s) && s.length <= 120 && !/(?:고치|만들|바꾸|추가하|넣|지우|빼)고\s/.test(s) && !WORK_RE.test(s.replace(ASK_VERB_RE, ' ').replace(CONT_RE, ' ').replace(/진행\s*해\s*(?:줘|주세요)?|해\s*(?:줘|주세요)/g, ' '))) return 'go';
   if (!work && CTL_RE.test(s) && s.length <= 80) return 'ctl';
   if (!work && ASK_RE.test(s)) return 'ask';
@@ -391,4 +411,4 @@ function table(rows, max = 12, format = 'codeblock', opts = {}) {
     ...(cands ? [`| … | 업무로 정하지 않은 후보 ${cands}건 (kedovi requests list) | | | | |`] : [])].join('\n');
 }
 
-module.exports = { CAND, isCand, merge, ASK, SYSTEM_RE, DUP_MS, seenRecently, isAsk, isWork, closeAsks, recentAsk, NAME, STATUSES, CLOSED, HEAD, TABLE_HEAD, TABLE_RE, FORMATS, formatOf, cols, fit, wrap, withPct, unitPct, unitOf, unitsOf, fileOf, summarize, kindOf, read, write, isOpen, add, attach, record, set, table };
+module.exports = { MODES, modeOf, EXPLICIT_RE, TOPIC_RE, CAND, isCand, merge, ASK, SYSTEM_RE, DUP_MS, seenRecently, isAsk, isWork, closeAsks, recentAsk, NAME, STATUSES, CLOSED, HEAD, TABLE_HEAD, TABLE_RE, FORMATS, formatOf, cols, fit, wrap, withPct, unitPct, unitOf, unitsOf, fileOf, summarize, kindOf, read, write, isOpen, add, attach, record, set, table };
