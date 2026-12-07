@@ -221,7 +221,7 @@ function cleanTmp(tmpRoot) {
  * IDE 에 띄우기: 수정 = diff(이번 차례 시작 때 ↔ 지금), 새 파일 = 열기, 삭제 · 생성물 = 표에만. 같은 내용은 다시 띄우지 않는다(seen).
  * 반환 { opened: [파일], skipped: '이유' }
  */
-function openInIde(list, prefs, { tmpRoot, seen = {}, env = process.env } = {}) {
+function openInIde(list, prefs, { tmpRoot, seen = {}, env = process.env, label = '이번 차례 전' } = {}) {
   if (prefs.open === 'off') return { opened: [], skipped: '' };
   const why = noGui(env);
   if (why) return { opened: [], skipped: `${why}이라 띄우지 않음` };
@@ -246,7 +246,7 @@ function openInIde(list, prefs, { tmpRoot, seen = {}, env = process.env } = {}) 
   const stamp = path.join(tmpRoot, String(Date.now()));
   for (const { r, f, key, hash } of show) {
     if (f.kind === 'mod' && f.before) {
-      const orig = path.join(stamp, safe(r.name), path.dirname(f.file), `이번 차례 전 · ${path.basename(f.file)}`);
+      const orig = path.join(stamp, safe(r.name), path.dirname(f.file), `${label} · ${path.basename(f.file)}`);
       fs.mkdirSync(path.dirname(orig), { recursive: true });
       fs.writeFileSync(orig, f.before);
       launch(ide.exe, ide.kind === 'intellij' ? ['diff', orig, f.abs] : ['--diff', orig, f.abs], env);

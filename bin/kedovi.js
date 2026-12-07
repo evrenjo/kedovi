@@ -55,7 +55,7 @@
  *   kedovi suggest [list] · set <id> yes|no [--all] · reset [<id>] · off|on [--all]   기능 추천: 대화 주제 · 상태에 맞는 킷 기능을 에이전트가 가끔 답 끝에 한 줄로 묻는다. 정한 것(씀 · 안 씀)은 다시 묻지 않는다 (--all = 이 PC 의 모든 프로젝트)
  *   kedovi tips   출력이 많아 읽기 힘들 때 쓰는 Claude Code 화면 기능 (/tui fullscreen · /focus · Ctrl+O). kedovi start 가 이 PC 에서 처음 한 번 보여 준다
  *   kedovi agents watch [--once] [--all] [--json] [--tmux]   에이전트 진행 보기 (Claude Code): 메인이 부른 작업 리더 · 역할 에이전트 · 그 아래 팀원이 지금 무엇을 하는지 나무 모양으로 (이름 없는 서브에이전트도). 읽기만
- *   kedovi worktree add|merge|remove <repo> <단위> · list · clean   작업 폴더(worktree): 같은 repo 를 여러 작업 리더가 동시에 고칠 때 리더마다 .worktrees/<repo>/<단위> (merge = 본 작업 트리에 커밋하지 않은 변경으로 옮김, clean = 끝난 작업 폴더 정리 · 킷 밖에 만든 것은 .worktrees/ 로)
+ *   kedovi worktree add|merge|remove <repo> <단위> · list · clean · diff [<repo>] [<단위>] [파일] · open [<repo>] <단위> [파일] [--max N]   작업 폴더(worktree) (diff · open = 머지 전 변경을 터미널 · 지금 쓰는 IDE 비교 탭으로 보기): 같은 repo 를 여러 작업 리더가 동시에 고칠 때 리더마다 .worktrees/<repo>/<단위> (merge = 본 작업 트리에 커밋하지 않은 변경으로 옮김, clean = 끝난 작업 폴더 정리 · 킷 밖에 만든 것은 .worktrees/ 로)
  *   kedovi docs build [repo|폴더] [--out 폴더] [--force] [--no-source] [--write-config] · check [repo|폴더]   문서 사이트: 워크스페이스 docs-site/(사람 문서 원본, 연결한 기획 repo 포함) → .agents/site/ (커밋 안 함), 옛 구조면 기획 repo 의 md → 그 repo 의 docs-site/ (근거 색인 ids.json · 묶음은 docs-site.json) · 어긋남 검사 · 문서 점검 경고
  *   kedovi docs adopt <기획 repo> [--dry-run] [--force]   옛 기획 repo(00-overview · 20-features …)를 워크스페이스 docs-site/ 새 자리(개요 · 설계 · 기능 · 화면 · 데이터 · 자료실)로 옮긴다: 미리보기 표 · 링크 고침 · 원본 repo 는 그대로
  *   kedovi docs ai-docs   AI 자료(ai-docs/) 규칙 어긋남 알림: 맨 위 파일 · README 목록에 없는 폴더 · 머리 줄(한 줄 요약 · 날짜 · 관련 ID) 없는 파일

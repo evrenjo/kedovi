@@ -7,6 +7,8 @@
  *   list [--json]                       이 워크스페이스 repo 의 모든 작업 폴더: 위치 종류(킷 · Claude · 직접 만듦) · 브랜치 · 바뀐 파일 · 상태
  *   merge <repo> <단위>                 작업 폴더의 변경을 repo 본 작업 트리에 커밋하지 않은 변경으로 옮기고(3-way) 작업 폴더 · 임시 브랜치를 지운다.
  *                                       겹쳐서 못 옮기면 아무것도 지우지 않고 겹친 파일을 알린다 (끝 코드 1)
+ *   diff [<repo>] [<단위>] [파일]       머지 전 변경 보기: 단위 없이 = 모든 작업 폴더의 바뀐 파일 표, 단위를 주면 시작 지점 대비 diff (커밋 · 커밋 안 한 것 · 새 파일까지)
+ *   open [<repo>] <단위> [파일] [--max N]  그 단위의 바뀐 파일을 지금 쓰는 IDE 에 비교 탭으로 띄운다 (kedovi prefs ide 의 IDE, 꺼져 있으면 찾아서. 새 IDE 창 · 프로젝트를 열지 않는다)
  *   remove <repo> <단위> [--force]      옮기지 않고 지운다 (변경이 있으면 --force 가 있어야)
  *   clean [--dry-run] [--branches] [--now]
  *                                       끝난 작업 폴더를 지운다: 바뀐 파일이 없고 브랜치 내용이 기준 브랜치에 이미 있으며(squash 머지 포함) 한 시간 넘게 손대지 않은 것.
@@ -132,6 +134,97 @@ function merge(ws, repo, unit) {
   console.log('  다음: 통합 검사(빌드 · 테스트)를 돌리고 평소처럼 커밋. 끝난 작업 폴더가 더 있으면 kedovi worktree clean');
 }
 
+/**
+ * 작업 폴더의 변경 (시작 지점 대비): 커밋한 것 · 커밋 안 한 것 · 새 파일까지. 새 파일은 임시 색인에 담아 본다 (작업 폴더의 색인 · 커밋은 건드리지 않는다)
+ * 반환 { base, files: [{ st: A|M|D|R…, file }], diff(args) }
+ */
+function changesOf(x) {
+  const os = require('os');
+  const { execFileSync } = require('child_process');
+  const meta = x.kind === 'kit' ? (() => { try { return JSON.parse(fs.readFileSync(`${x.path}.json`, 'utf8')); } catch { return null; } })() : null;
+  let base = meta && meta.base;
+  if (!base && x.base) base = git(x.path, ['merge-base', x.base, 'HEAD']).out || null;
+  if (!base) base = 'HEAD';
+  const idx = path.join(os.tmpdir(), `kedovi-wt-${process.pid}-${Math.random().toString(36).slice(2)}.index`);
+  const env = { ...process.env, GIT_INDEX_FILE: idx };
+  const run = (args, color = false) => { try { return execFileSync('git', ['-C', x.path, '-c', 'core.quotepath=false', ...(color ? ['-c', 'color.ui=always'] : []), ...args], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024, timeout: 30000 }); } catch (e) { return String(e.stdout || ''); } };
+  run(['read-tree', 'HEAD']);
+  run(['add', '-A']);
+  const files = run(['diff', '--cached', '--name-status', '-M', base]).split('\n').filter(Boolean).map((l) => { const [st, ...rest] = l.split('\t'); return { st: st[0], file: rest[rest.length - 1] }; });
+  return { base, files, diff: (only, color) => run(['diff', '--cached', '-M', ...(color ? ['--color=always'] : []), base, ...(only ? ['--', only] : [])], color), show: (file) => { try { return execFileSync('git', ['-C', x.path, 'show', `${base}:${file}`], { maxBuffer: 64 * 1024 * 1024 }); } catch { return null; } }, done: () => { try { fs.unlinkSync(idx); } catch { /* 없음 */ } } };
+}
+
+/** 단위 찾기: [<repo>] <단위> → 작업 폴더 하나 (단위 = 폴더 이름 또는 브랜치 kedovi/<단위>) */
+function findUnit(ws, vals) {
+  const all = W.scan(ws, { deep: true }).filter((x) => !x.missing);
+  const named = (x, u) => path.basename(x.path) === u || x.branch === u || x.branch === BRANCH(u);
+  const [a, b] = vals;
+  if (b !== undefined && ws.repos.some((r) => r.name === a)) {
+    const hit = all.filter((x) => x.repo === a && named(x, b));
+    if (hit.length) return { x: hit[0], rest: vals.slice(2) };
+  }
+  const hit = all.filter((x) => named(x, a));
+  if (!hit.length) fail(`작업 폴더를 찾지 못했습니다: ${vals.join(' ')} (kedovi worktree diff 로 목록)`);
+  if (hit.length > 1) fail(`${a} 이(가) 여러 repo 에 있습니다: ${hit.map((x) => x.repo).join(', ')}. kedovi worktree diff <repo> ${a}`);
+  return { x: hit[0], rest: vals.slice(1) };
+}
+
+const ST = { A: '새 파일', M: '수정', D: '삭제', R: '이름 바뀜', C: '복사', T: '종류 바뀜' };
+
+function diffCmd(ws, vals) {
+  if (!vals.length) {
+    const all = W.scan(ws, { deep: true }).filter((x) => !x.missing);
+    if (!all.length) return console.log('작업 폴더(worktree) 없음');
+    let any = false;
+    for (const x of all) {
+      const c = changesOf(x);
+      c.done();
+      if (!c.files.length) continue;
+      any = true;
+      const unit = path.basename(x.path);
+      console.log(`\n${x.repo} · ${unit}${x.branch ? ` (${x.branch})` : ''} · ${c.files.length}개 파일`);
+      for (const f of c.files.slice(0, 30)) console.log(`  ${(ST[f.st] || f.st).padEnd(5)} ${f.file}`);
+      if (c.files.length > 30) console.log(`  … 외 ${c.files.length - 30}개`);
+    }
+    if (!any) return console.log('바뀐 파일이 있는 작업 폴더 없음');
+    console.log('\n자세히: kedovi worktree diff <단위> [파일] · IDE 비교 탭: kedovi worktree open <단위>');
+    return;
+  }
+  const { x, rest } = findUnit(ws, vals);
+  const c = changesOf(x);
+  const out = c.diff(rest[0], process.stdout.isTTY);
+  c.done();
+  if (!out.trim()) return console.log(`${x.repo} · ${path.basename(x.path)}: 바뀐 것 없음${rest[0] ? ` (${rest[0]})` : ''}`);
+  process.stdout.write(out);
+}
+
+function openCmd(ws, vals, argv) {
+  if (!vals.length) fail('사용법: kedovi worktree open [<repo>] <단위> [파일] [--max N]');
+  const D = require('../lib/idediff');
+  const { x, rest } = findUnit(ws, vals);
+  const c = changesOf(x);
+  const prefs = D.resolve(ws.root);
+  const want = { ...prefs, open: prefs.open === 'off' ? 'auto' : prefs.open };
+  const max = Number(opt(argv, 'max'));
+  if (Number.isInteger(max) && max > 0) want.max = max;
+  const files = c.files.filter((f) => !rest[0] || f.file === rest[0]).map((f) => {
+    const abs = path.join(x.path, f.file);
+    let mtime = 0;
+    try { mtime = fs.statSync(abs).mtimeMs; } catch { /* 삭제 */ }
+    const kind = f.st === 'D' ? 'del' : f.st === 'A' ? 'add' : 'mod';
+    return { file: f.file, abs, kind, mtime, generated: D.GENERATED.test(f.file), before: kind === 'mod' ? c.show(f.file) : null };
+  });
+  c.done();
+  if (!files.length) return console.log(`${x.repo} · ${path.basename(x.path)}: 바뀐 파일 없음`);
+  const r = D.openInIde([{ name: x.repo, dir: x.path, files }], want, { tmpRoot: path.join(require('os').tmpdir(), 'kedovi-wt-diff'), label: '시작 지점' });
+  if (!r.opened.length) fail(`IDE 에 띄우지 못했습니다${r.skipped ? `: ${r.skipped}` : ''}. 터미널로 보기: kedovi worktree diff ${path.basename(x.path)}`);
+  console.log(`✔ ${r.opened.length}개 파일을 IDE 에 띄웠습니다 (수정 = 시작 지점과 비교 탭, 새 파일 = 열기)`);
+  for (const f of r.opened) console.log(`  ${f}`);
+  if (r.skipped) console.log(`  ${r.skipped}. 더 보기: --max ${files.length}`);
+  const del = files.filter((f) => f.kind === 'del').length;
+  if (del) console.log(`  지운 파일 ${del}개는 kedovi worktree diff 로`);
+}
+
 function remove(ws, repo, unit, force) {
   const r = repoOf(ws, repo);
   const dir = wtDir(ws, repo, unit);
@@ -214,15 +307,17 @@ function clean(ws, { dry, branches, now: ignoreIdle }) {
 
 function main(argv) {
   const vals = [];
-  for (let i = 0; i < argv.length; i++) { if (['--base', '--branch'].includes(argv[i])) { i++; continue; } if (!argv[i].startsWith('--')) vals.push(argv[i]); }
+  for (let i = 0; i < argv.length; i++) { if (['--base', '--branch', '--max'].includes(argv[i])) { i++; continue; } if (!argv[i].startsWith('--')) vals.push(argv[i]); }
   const [cmd, repo, unit] = vals;
   const ws = load();
+  if (cmd === 'diff') return diffCmd(ws, vals.slice(1));
+  if (cmd === 'open') return openCmd(ws, vals.slice(1), argv);
   if (cmd === 'add') return add(ws, repo, unit, { base: opt(argv, 'base'), branch: opt(argv, 'branch') });
   if (cmd === 'merge') return merge(ws, repo, unit);
   if (cmd === 'remove') return remove(ws, repo, unit, argv.includes('--force'));
   if (cmd === 'clean') return clean(ws, { dry: argv.includes('--dry-run'), branches: argv.includes('--branches'), now: argv.includes('--now') });
   if (!cmd || cmd === 'list') return list(ws, argv.includes('--json'));
-  fail('사용법: kedovi worktree add <repo> <단위> [--base <ref> | --branch <브랜치>] · merge|remove <repo> <단위> · list [--json] · clean [--dry-run] [--branches] [--now]');
+  fail('사용법: kedovi worktree add <repo> <단위> [--base <ref> | --branch <브랜치>] · merge|remove <repo> <단위> · diff [<repo>] [<단위>] [파일] · open [<repo>] <단위> [파일] [--max N] · list [--json] · clean [--dry-run] [--branches] [--now]');
 }
 
 if (require.main === module) main(process.argv.slice(2));

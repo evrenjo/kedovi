@@ -317,7 +317,7 @@ flowchart TD
     KO -->|"예"| KI["kickoff 스킬: 주제 n/7 한 질문씩<br/>→ docs-site 초안 · kedovi type · kedovi domain · rules · 사이트 빌드 → kedovi kickoff done"]
     KO -->|"아니오"| WORK
     KI --> WORK["작업: 규칙(AGENTS.md) · 스킬 · 역할 에이전트<br/>(AI 가 필요할 때 스스로 부르고 정리. 한 요청 상한을 넘으면 훅이 막는다)"]
-    WORK -->|"독립 단위 2개 이상"| TIER["메인 → 작업 리더(단위마다) → 팀원<br/>같은 repo 면 kedovi worktree add · merge<br/>진행 보기 kedovi agents watch"]
+    WORK -->|"독립 단위 2개 이상"| TIER["메인 → 작업 리더(단위마다) → 팀원<br/>같은 repo 면 kedovi worktree add · merge<br/>머지 전 보기 kedovi worktree diff · open<br/>진행 보기 kedovi agents watch"]
     WORK --> STOP["세션 끝 훅: 인계(handoffs/) 점검 · 끝나지 않은 위임 작업 알림"]
 ```
 
@@ -452,7 +452,7 @@ flowchart TD
 | `kedovi tips` | 화면 보기 안내: `/tui fullscreen` · `/focus` · `Ctrl+O` (start 가 처음 한 번) |
 | `kedovi suggest` | 기능 추천 기록: 대화 중 추천받은 기능 · 결정(씀 · 안 씀) 보기 · 다시 묻기 · 끄기 |
 | `kedovi agents watch` | 에이전트 진행 보기: 메인 → 작업 리더 → 팀원 나무로 상태 · 마지막 행동 (Claude Code, 이름 없는 서브에이전트도). `--once` · `--all` · `--json` · `--tmux` |
-| `kedovi worktree add <repo> <단위>` · `merge` · `remove` · `list` · `clean` | 작업 폴더: 같은 repo 를 여러 작업 리더가 동시에 고칠 때 리더마다 `.worktrees/<repo>/<단위>`, merge 는 본 작업 트리에 커밋하지 않은 변경으로 옮김. clean 은 끝난 작업 폴더를 지우고 킷 밖에 만든 것을 `.worktrees/` 로 옮김 |
+| `kedovi worktree add <repo> <단위>` · `merge` · `remove` · `list` · `clean` · `diff` · `open` | 작업 폴더: 같은 repo 를 여러 작업 리더가 동시에 고칠 때 리더마다 `.worktrees/<repo>/<단위>`, merge 는 본 작업 트리에 커밋하지 않은 변경으로 옮김. diff · open 은 머지 전 변경을 터미널 · 지금 쓰는 IDE 비교 탭으로 봄. clean 은 끝난 작업 폴더를 지우고 킷 밖에 만든 것을 `.worktrees/` 로 옮김 |
 | `kedovi debate list` · `watch [id]` · `status [id]` · `models` | 토론 모드: 목록 · 실시간 보기(모델별 주장 · 판정) · 지금 회차와 모델별 상태 · 쓸 수 있는 모델과 패널 예시 (시작은 채팅에서 "토론해줘") |
 | `kedovi docs serve [repo]` | 문서 사이트를 이 PC 에서 웹 주소(`http://localhost:<포트>/`)로 보기. 전체 인쇄와 새로고침 없는 이동까지 된다. 워크스페이스 사이트는 이미 떠 있으면 그 주소, 뒤에서 띄운 서버는 `--stop` 으로 끈다. 워크스페이스 사이트는 화면에서 의견 · 게시판 · 이슈를 쓰고, `docs-site/` · `issues/` 가 바뀌면 다시 만든다 (`--no-watch` 로 끔) |
 | `kedovi docs pages [on\|off] [repo]` | 문서 사이트를 Pages 로 올리기 켜고 끄기 · 상태. 워크스페이스 사이트: on = 원격(GitLab · GitHub)에 맞는 CI 파일(`.gitlab-ci.yml` · `.github/workflows/pages.yml`)을 두고 CI 가 워크스페이스의 킷으로 빌드한다 (생성물은 커밋하지 않음, 원격이 없으면 둘 다), off = 우리 CI 파일을 지운다. 옛 기획 repo: on = CI 파일 · `docs-site/` 커밋 대상, off = `.gitignore` 에 `/docs-site/`. 인자 없이 = 상태 |

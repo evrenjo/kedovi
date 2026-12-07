@@ -1963,6 +1963,17 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
   fs.writeFileSync(path.join(w2, 'b.txt'), 'b2\n');
   fs.writeFileSync(path.join(repo, 'c.txt'), 'main dirty\n'); // 본 작업 트리에 이미 있던 변경
   const listed = /FN-1/.test(wt('list').stdout);
+  // 머지 전 변경 보기: 표(새 파일 포함) · 단위 diff · 파일 하나 · IDE 비교 탭 (KEDOVI_IDE_DRY 로 실행 대신 기록)
+  g(w1, 'commit', '-qam', 'wip a'); // 커밋한 것과 새 파일(안 더함)이 함께 보여야 한다
+  const dsum = wt('diff').stdout;
+  const d1 = wt('diff', 'FN-1').stdout;
+  const dryIde = path.join(tmp, 'wt-ide.jsonl');
+  const op = spawnSync(process.execPath, [path.join(dir, 'packs', 'core', 'bin', 'worktree.js'), 'open', 'wt-demo', 'FN-1'], { cwd: dir, encoding: 'utf8', env: { ...process.env, KEDOVI_IDE_DRY: dryIde } });
+  const ideCalls = fs.existsSync(dryIde) ? fs.readFileSync(dryIde, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [];
+  const viewed = /FN-1 \(kedovi\/FN-1\) · 2개 파일/.test(dsum) && /새 파일\s+new\.txt/.test(dsum) && /수정\s+a\.txt/.test(dsum) && /FN-2/.test(dsum)
+    && /\+TWO/.test(d1) && /\+new/.test(d1) && !/\+new/.test(wt('diff', 'FN-1', 'a.txt').stdout) && wt('diff', 'FN-9').status !== 0
+    && op.status === 0 && ideCalls.some((c) => c.includes('--diff') && c.some((a) => /시작 지점 · a\.txt$/.test(a))) && ideCalls.some((c) => c.length === 2 && /new\.txt$/.test(c[1]))
+    && g(w1, 'status', '--porcelain').stdout.trim() === '?? new.txt';
   const mg1 = wt('merge', 'wt-demo', 'FN-1');
   const mg2 = wt('merge', 'wt-demo', 'FN-2');
   const moved = mg1.status === 0 && mg2.status === 0 && fs.readFileSync(path.join(repo, 'a.txt'), 'utf8') === 'one\nTWO\n' && fs.existsSync(path.join(repo, 'new.txt')) && fs.readFileSync(path.join(repo, 'b.txt'), 'utf8') === 'b2\n'
@@ -1974,8 +1985,8 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
   g(repo, 'checkout', '-q', '--', '.'); wt('remove', 'wt-demo', 'FN-3', '--force');
   fs.writeFileSync(wsFile, wsRaw);
   fs.rmSync(repo, { recursive: true, force: true }); fs.rmSync(path.join(dir, '.worktrees'), { recursive: true, force: true });
-  record('작업 리더 3층 (요금제별 상한 · 층별 훅 · 중첩 깊이 · lead 역할 · kedovi worktree)', rooms && leadCap && memberCap && freed && noNested && namedInLead && treeOk && leadProgress && wired && add1 && listed && moved && stopped,
-    `요금제별 빠듯 1×2·6 · Max 2×2·10 · Ultra 3×2·15(팀 표준) · 3×2·20(최고) ${rooms} · 리더 상한 ${leadCap} · 리더당 팀원 상한 ${memberCap} · 끝나면 다시 ${freed} · 리더 안 리더 금지 ${noNested} · 리더 안 이름 금지 ${namedInLead} · 현황 나무 ${treeOk} · 리더 붙잡기 ${held && heldOnce} · 리더 기다리기 ${waitCmd && waitBusy && waitNone} · 보고 주기 ${quiet && nudged && reset} · 메인 진행판 ${mainSees} · 설정 · 역할 · 지침 · gitignore ${wired} · 작업 폴더 ${add1 && listed} · 커밋 없이 옮김(남의 변경 유지) ${moved} · 겹치면 멈춤 ${stopped}`);
+  record('작업 리더 3층 (요금제별 상한 · 층별 훅 · 중첩 깊이 · lead 역할 · kedovi worktree)', rooms && leadCap && memberCap && freed && noNested && namedInLead && treeOk && leadProgress && wired && add1 && listed && viewed && moved && stopped,
+    `요금제별 빠듯 1×2·6 · Max 2×2·10 · Ultra 3×2·15(팀 표준) · 3×2·20(최고) ${rooms} · 리더 상한 ${leadCap} · 리더당 팀원 상한 ${memberCap} · 끝나면 다시 ${freed} · 리더 안 리더 금지 ${noNested} · 리더 안 이름 금지 ${namedInLead} · 현황 나무 ${treeOk} · 리더 붙잡기 ${held && heldOnce} · 리더 기다리기 ${waitCmd && waitBusy && waitNone} · 보고 주기 ${quiet && nudged && reset} · 메인 진행판 ${mainSees} · 설정 · 역할 · 지침 · gitignore ${wired} · 작업 폴더 ${add1 && listed} · 머지 전 보기(diff · open) ${viewed} · 커밋 없이 옮김(남의 변경 유지) ${moved} · 겹치면 멈춤 ${stopped}`);
 }
 
 // 역할 에이전트 실행 방식 — SessionStart 훅이 환경(팀 기능 · teammateMode · tmux)으로 팀 모드/서브에이전트를 판정한다 (Claude 만)
