@@ -604,12 +604,30 @@ record('금지 문자열(프로젝트 이름)', hits.length === 0, hits.length ?
   L.set(oldWs, 'u', 1, { progress: '60' });
   const o2 = L.read(oldWs, 'u')[0];
   p['옛 장부 · --progress'] = o1.result === '반쯤' && o1.progress === null && o2.progress === 60 && o2.result === '반쯤' && /\| 진행 \| 60 · \d\d-\d\d \d\d:\d\d \| 반쯤 \|/.test(fs.readFileSync(L.fileOf(oldWs, 'u'), 'utf8')) && L.read(oldWs, 'u')[0].progressAt.length === 11;
+  // 정리한 제목: 표 · 장부의 요청 칸은 제목, 채팅 원문은 원문 칸. 제목 칸이 없는 옛 장부(7칸)도 그대로 읽고 제목을 넣으면 원문이 남는다
+  const tw = path.join(tmp, 'req-title');
+  fs.mkdirSync(path.join(tw, 'handoffs', 'u', 'topics'), { recursive: true });
+  fs.writeFileSync(L.fileOf(tw, 'u'), `${L.HEAD}\n|---|---|---|---|---|---|---|\n| 1 | 12-04 10:00 | 버튼이 왼쪽인데 오른쪽으로 좀 고쳐줘 | 메인 | 진행 | 40 · 12-04 10:30 | 반쯤 |\n| 2 | 12-04 10:05 | 잔액 말고 사용량만 | 메인 | 후보 |  |  |\n`);
+  const t1 = L.read(tw, 'u')[0];
+  L.set(tw, 'u', 1, { title: '팝업 · 폼 버튼: ① 오른쪽 정렬 (전 화면) ② 설정 창 버튼 순서\n맞춤' });
+  const t2 = L.read(tw, 'u')[0];
+  const mergedT = L.merge(tw, 'u', 2, 1, { title: '팝업 · 폼 버튼: ① 오른쪽 정렬 (전 화면) ② 사용량 표시 (잔액 추정 없음)' });
+  const t3 = L.read(tw, 'u')[0];
+  const tFile = fs.readFileSync(L.fileOf(tw, 'u'), 'utf8');
+  const tTable = L.table(L.read(tw, 'u'), 12, 'codeblock', { units: [] });
+  const tLines = tTable.split('\n').slice(3, -1);
+  p['옛 장부(제목 칸 없음) 읽기'] = t1.title === '' && t1.text === '버튼이 왼쪽인데 오른쪽으로 좀 고쳐줘' && t1.progress === 40 && t1.result === '반쯤' && L.label(t1) === t1.text;
+  p['제목 넣기 · 원문 보존'] = t2.title === '팝업 · 폼 버튼: ① 오른쪽 정렬 (전 화면) ② 설정 창 버튼 순서 맞춤' && t2.text === t1.text && t2.progress === 40 && t2.result === '반쯤';
+  p['merge --title: 제목 고침 · (+ …) 는 원문에만'] = !!mergedT && /② 사용량 표시 \(잔액 추정 없음\)$/.test(t3.title) && !/\(\+ /.test(t3.title) && /\(\+ 잔액 말고 사용량만\)$/.test(t3.text) && L.read(tw, 'u')[1].status === '합침';
+  p['장부: 요청 칸 = 제목 · 원문 칸'] = tFile.includes(L.FILE_HEAD) && /\| 1 \| 12-04 10:00 \| 팝업 · 폼 버튼: ① [^|]+\| 메인 \| 진행 \| 40 · 12-04 10:30 \| 반쯤 \| 버튼이 왼쪽인데 오른쪽으로 좀 고쳐줘 \(\+ 잔액 말고 사용량만\) \|/.test(tFile) && /\| 2 \|[^\n]*\| 합침 \|  \| → #1 \|  \|/.test(tFile);
+  p['표: 제목만 · 항목 번호에서 줄바꿈'] = !/왼쪽인데|\(\+ /.test(tTable) && /팝업 · 폼 버튼: ① 오른쪽 정렬/.test(tLines[0]) && tLines.some((l) => /^\s+② 사용량 표시/.test(l)) && tLines.every((l) => L.cols(l) <= W)
+    && /\| 1 \| 팝업 · 폼 버튼: ① /.test(L.table(L.read(tw, 'u'), 12, 'markdown', { units: [] })) && L.wrapItems('가: ① 나 ② 다 ③ 라 ④ 마 ⑤ 바 ⑥ 사 ⑦ 아', 34).length === 6;
   p['표 인정 (코드 블록 · 마크다운)'] = L.TABLE_RE.test(`답입니다.\n\n${t}`) && L.TABLE_RE.test(L.table(rows, 12, 'markdown')) && !L.TABLE_RE.test('번호 상태 맡은 요청 결과 이야기만');
   const dw = path.join(tmp, 'reqfmt-ws');
   spawnSync(process.execPath, [path.join(KIT, 'bin', 'kit.js'), 'init', dw, '--type', 'new'], { cwd: tmp, encoding: 'utf8' });
   const cli = (...a) => spawnSync(process.execPath, [path.join(KIT, 'bin', 'kedovi.js'), 'team-mode', ...a], { cwd: dw, encoding: 'utf8', env: { ...process.env, HOME: path.join(tmp, 'reqfmt-home') } });
   p['설정 (기본 codeblock · markdown · team)'] = L.formatOf(dw) === 'codeblock' && cli('requests-format', 'markdown').status === 0 && L.formatOf(dw) === 'markdown' && /요청 표 모양  마크다운 표 \(이 PC\)/.test(cli().stdout) && cli('requests-format', 'team').status === 0 && L.formatOf(dw) === 'codeblock' && cli('requests-format', 'nope').status !== 0;
-  record('요청 표 모양 (코드 블록 고정폭 · 한글 2칸 · 자르기 · 표 인정 · 설정)', Object.values(p).every(Boolean), Object.entries(p).map(([k, v]) => `${k} ${v}`).join(' · '));
+  record('요청 표 모양 (코드 블록 고정폭 · 한글 2칸 · 자르기 · 정리한 제목 · 원문 칸 · 표 인정 · 설정)', Object.values(p).every(Boolean), Object.entries(p).map(([k, v]) => `${k} ${v}`).join(' · '));
 }
 
 // 질문에 먼저 답하기 (알림 기본 · 막기는 설정 · 팀원 제외 · 한 번만)
@@ -2250,7 +2268,7 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
     fs.rmSync(L.fileOf(dir, id || 'kim'), { force: true });
     req('mode', 'auto');
     const first = rl('UserPromptSubmit', 'req-1', { prompt: '주문 목록 화면에서 합계가 틀려요. 고쳐 주세요' });
-    const recorded = /후보 #1 로 기록/.test(first) && /kedovi requests set 1 --status 접수/.test(first) && /merge 1/.test(first) && rows().length === 1 && rows()[0].agent === '메인' && rows()[0].status === '후보';
+    const recorded = /후보 #1 로 기록/.test(first) && /kedovi requests set 1 --status 접수 --title "<대상: 할 일 ① ②>"/.test(first) && /merge 1 <업무 번호> --title/.test(first) && /원문은 장부의 원문 칸에 남는다/.test(first) && rows().length === 1 && rows()[0].agent === '메인' && rows()[0].status === '후보';
     req('set', '1', '--status', '접수'); // 에이전트가 맥락으로 업무라고 정함
     const ackQuiet = !rl('UserPromptSubmit', 'req-1', { prompt: '고마워' }).trim() && rows().length === 1;
     const go = rl('UserPromptSubmit', 'req-1', { prompt: '진행해' });
@@ -2265,6 +2283,12 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
     const tableOk = /^```\n번호 상태 맡은\s+요청\s+진행\s+결과\n─/.test(table) && /^\s+2 /m.test(table) && !/^\s+1 /m.test(table);
     const missing = rl('Stop', 'req-1', { last_assistant_message: '고쳤습니다.' });
     const blocked = /"decision":"block"/.test(missing) && /열린 요청 1건/.test(missing) && /번호 상태 맡은/.test(missing) && /후보 1건/.test(missing);
+    // 제목 없이 접수한 업무: 표를 붙여도 「#n 제목 정리 안 됨」 으로 되돌린다. 제목을 넣으면 통과 · enforce title off 면 검사하지 않음
+    const noTitle = rl('Stop', 'req-1', { last_assistant_message: `고쳤습니다.\n\n${table}` });
+    const tm = (...a) => spawnSync(process.execPath, [path.join(KIT, 'bin', 'kedovi.js'), 'team-mode', ...a], { cwd: dir, encoding: 'utf8' });
+    const titleOff = tm('enforce', 'title', 'off', '--team').status === 0 && /요청 제목  끔/.test(tm().stdout) && !rl('Stop', 'req-1', { last_assistant_message: `고쳤습니다.\n\n${table}` }).trim() && tm('enforce', 'title', 'warn', '--team').status !== 0 && tm('enforce', 'title', 'block', '--team').status === 0;
+    const titled = req('set', '2', '--title', 'API: 응답 시간 측정').status === 0 && rows()[1].title === 'API: 응답 시간 측정' && rows()[1].text === 'API 응답 시간도 재 줘' && /API: 응답 시간 측정/.test(req('table').stdout) && !/재 줘/.test(req('table').stdout) && req('set', '2', '--title').status !== 0;
+    const titleCheck = /"decision":"block"/.test(noTitle) && /#2 제목 정리 안 됨/.test(noTitle) && /enforce title off/.test(noTitle) && /#2 제목 정리 안 됨/.test(missing) && titleOff && titled;
     const withTable = !rl('Stop', 'req-1', { last_assistant_message: `고쳤습니다.\n\n${table}` }).trim();
     const loopSafe = !rl('Stop', 'req-1', { last_assistant_message: '고쳤습니다.', stop_hook_active: true }).trim();
     req('set', '2', '--status', '취소'); req('set', '3', '--status', '보류');
@@ -2324,11 +2348,18 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
     const undecided = rl('Stop', 'req-8', { last_assistant_message: '권한 대기 때문입니다.' });
     const askedNo = rl('Stop', 'req-8', { last_assistant_message: `권한 대기 때문입니다. #${q8.no} 새 작업으로 등록할까요?` });
     const promoteOut = rl('UserPromptSubmit', 'req-8', { prompt: 'ㅇㅋ' });
-    const promoted = /후보 #\d+ 을 업무로 등록/.test(promoteOut) && rows().find((r) => r.no === q8.no).status === '접수';
+    const promoted = /후보 #\d+ 을 업무로 등록/.test(promoteOut) && /--title "<대상: 할 일 ① ②>"/.test(promoteOut) && new RegExp(`#${q8.no} 제목 정리 안 됨`).test(rl('Stop', 'req-8', { last_assistant_message: `등록했습니다.\n\n${req('table').stdout}` })) && rows().find((r) => r.no === q8.no).status === '접수';
     rl('UserPromptSubmit', 'req-8', { prompt: '방금 그 화면 확인 테스트는 크롬으로 해줘' });
     const m8 = rows()[rows().length - 1];
     const merged = req('merge', String(m8.no), String(c8.no)).status === 0 && rows().find((r) => r.no === m8.no).status === '합침' && /\(\+ 방금 그 화면/.test(rows().find((r) => r.no === c8.no).text) && req('merge', String(m8.no), String(c8.no)).status !== 0;
-    const decidedQuiet = !/"decision":"block"/.test(rl('Stop', 'req-8', { last_assistant_message: `했습니다.\n\n${req('table').stdout}` }));
+    // merge 로 붙인 업무에 제목이 없으면 되돌리고, 제목을 넣으면 표에 원문 「(+ …)」 이 보이지 않는다
+    const mergeNoTitle = new RegExp(`#${c8.no} 제목 정리 안 됨`).test(rl('Stop', 'req-8', { last_assistant_message: `했습니다.\n\n${req('table').stdout}` }));
+    req('set', String(c8.no), '--title', '배포: ① 확인 뒤 머지 · 배포 ② 화면 확인은 크롬으로');
+    req('set', String(q8.no), '--title', '진행 멈춤: 원인 확인');
+    rl('UserPromptSubmit', 'req-8', { prompt: '배포 뒤 알림 문구도 같이 손봐줘' });
+    const m9 = rows()[rows().length - 1];
+    const mergeTitle = req('merge', String(m9.no), String(c8.no), '--title', '배포: ① 확인 뒤 머지 · 배포 ② 화면 확인은 크롬으로 ③ 알림 문구 손봄').status === 0 && /③ 알림 문구 손봄$/.test(rows().find((r) => r.no === c8.no).title) && /\(\+ 배포 뒤 알림 문구도/.test(rows().find((r) => r.no === c8.no).text) && !/\(\+ /.test(req('table').stdout) && /③ 알림 문구 손봄/.test(req('table').stdout);
+    const decidedQuiet = mergeNoTitle && mergeTitle && !/"decision":"block"/.test(rl('Stop', 'req-8', { last_assistant_message: `했습니다.\n\n${req('table').stdout}` }));
     const candidates = noNew && /"decision":"block"/.test(undecided) && new RegExp(`후보 #${q8.no}`).test(undecided) && !/"decision":"block"/.test(askedNo) && promoted && merged && decidedQuiet && !/방금 그 화면/.test(req('table').stdout);
     // 진행판 단위에 요청 번호: --req 로 주거나, 안 주면 진행 중인 최근 요청 · 요청 표가 그 단위로 진행 % 를 계산
     const lb = (...a) => spawnSync(process.execPath, [path.join(dir, 'packs', 'core', 'bin', 'lead-board.js'), ...a], { cwd: dir, encoding: 'utf8' });
@@ -2351,8 +2382,8 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
     const vj = JSON.parse(av('version', '--json').stdout || '{}');
     const verOk = av('--version').stdout === `${kv}\n` && av('-g', '--version').stdout === `${kv}\n` && av('--version', '--ws').stdout.trim() === String(vj.workspace) && vj.cli === kv && !!vj.workspace && /이 워크스페이스 킷/.test(av('version').stdout);
     record('kedovi --version · version (설치판 · 워크스페이스 킷)', verOk, `설치판 · 킷 · json ${verOk}`);
-    record('요청 장부 (기록 방식 · 요청마다 기록 · 후보 맥락 판정 · 답변 끝 표 검사 · kedovi requests · 알림 제외 · 물음)', modes && recorded && candidates && reqLinked && ackQuiet && attached && short && secret && subQuiet && notTopic && set && tableOk && blocked && withTable && loopSafe && cli && noneQuiet && midTurn && sysQuiet && asked && answered && follow && noRepeat && colloquial && off && wiredReq,
-      `기록 방식 (${Object.entries(m).map(([k, v]) => `${k} ${v}`).join(' · ')}) · 후보로 기록 ${recorded} · 진행판 단위에 요청 번호 ${reqLinked} · 후보 (표 붙여 넣기 · 같은 말 · 하던 일 계속은 새로 안 적음 ${noNew} · 안 정하면 되돌림 ${/"decision":"block"/.test(undecided)} · #번호로 물으면 통과 ${!/"decision":"block"/.test(askedNo)} · 응이면 접수 ${promoted} · merge ${merged} · 정하면 조용 ${decidedQuiet}) ${candidates} · 맞장구 제외 ${ackQuiet} · 짧은 승인은 직전 요청에 ${attached} · 두 번째부터 한 줄 ${short} · 비밀값 가림 ${!!secret} · 서브에이전트 조용 ${subQuiet} · 진행 중 작업으로 안 봄 ${notTopic} · set ${set} · 표 ${tableOk} · 표 없으면 막음 ${blocked} · 표 있으면 통과 ${withTable} · 루프 방지 ${loopSafe} · kedovi requests ${cli} · 열린 요청 없으면 조용 ${noneQuiet} · 끼어 든 메시지 ${midTurn} · 알림 · 에이전트 메시지 · 예약 제외 ${sysQuiet} · 질문은 물음 · 표 밖 ${asked} · 답하면 닫힘 ${answered} · 질문 뒤 지시는 이어서 업무 ${follow} · 업무 차례만 표 요구 · 되풀이 금지 ${noRepeat} · 구어체 물음 · 조작 말 · 두 번 전송 (판정 ${kindOk} · 중복 ${dupQuiet} · 물음 차례 표 요구 없음 ${askTurns} · 조작 말 메모 ${ctl}) ${colloquial} · off ${off} · 훅 연결 ${wiredReq}`);
+    record('요청 장부 (기록 방식 · 요청마다 기록 · 후보 맥락 판정 · 정리한 제목 · 답변 끝 표 검사 · kedovi requests · 알림 제외 · 물음)', modes && recorded && titleCheck && candidates && reqLinked && ackQuiet && attached && short && secret && subQuiet && notTopic && set && tableOk && blocked && withTable && loopSafe && cli && noneQuiet && midTurn && sysQuiet && asked && answered && follow && noRepeat && colloquial && off && wiredReq,
+      `기록 방식 (${Object.entries(m).map(([k, v]) => `${k} ${v}`).join(' · ')}) · 후보로 기록 ${recorded} · 제목 없으면 되돌림 · 넣으면 통과 · title off ${titleCheck} · merge 제목 (없으면 되돌림 ${mergeNoTitle} · --title ${mergeTitle}) · 진행판 단위에 요청 번호 ${reqLinked} · 후보 (표 붙여 넣기 · 같은 말 · 하던 일 계속은 새로 안 적음 ${noNew} · 안 정하면 되돌림 ${/"decision":"block"/.test(undecided)} · #번호로 물으면 통과 ${!/"decision":"block"/.test(askedNo)} · 응이면 접수 ${promoted} · merge ${merged} · 정하면 조용 ${decidedQuiet}) ${candidates} · 맞장구 제외 ${ackQuiet} · 짧은 승인은 직전 요청에 ${attached} · 두 번째부터 한 줄 ${short} · 비밀값 가림 ${!!secret} · 서브에이전트 조용 ${subQuiet} · 진행 중 작업으로 안 봄 ${notTopic} · set ${set} · 표 ${tableOk} · 표 없으면 막음 ${blocked} · 표 있으면 통과 ${withTable} · 루프 방지 ${loopSafe} · kedovi requests ${cli} · 열린 요청 없으면 조용 ${noneQuiet} · 끼어 든 메시지 ${midTurn} · 알림 · 에이전트 메시지 · 예약 제외 ${sysQuiet} · 질문은 물음 · 표 밖 ${asked} · 답하면 닫힘 ${answered} · 질문 뒤 지시는 이어서 업무 ${follow} · 업무 차례만 표 요구 · 되풀이 금지 ${noRepeat} · 구어체 물음 · 조작 말 · 두 번 전송 (판정 ${kindOk} · 중복 ${dupQuiet} · 물음 차례 표 요구 없음 ${askTurns} · 조작 말 메모 ${ctl}) ${colloquial} · off ${off} · 훅 연결 ${wiredReq}`);
   }
   // 답변 첫 줄 시각 (UserPromptSubmit): 기본 켜짐 · 팀 값 · 이 PC 값이 먼저 · kedovi timestamp · Claude 에만
   {
