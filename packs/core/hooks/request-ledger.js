@@ -2,7 +2,7 @@
 // 요청 장부 (Claude Code): 사용자 요청마다 번호를 붙여 기록하고, 열린 요청이 있으면 답변 끝에 표를 붙였는지 멈출 때 본다. 항상 exit 0
 /*
  * 까닭: 진행판(kedovi team board)은 리더 단위만 보여서, 대화가 오가면 사용자가 말한 일이 반영됐는지 · 끝났는지 안 보인다.
- * 장부 = handoffs/<id>/topics/요청-목록.md (lib/requests.js). 상태 갱신 = kedovi requests set <번호> --status … --agent … --progress … --result …
+ * 장부 = .agents/requests/<id>.md (lib/requests.js). 상태 갱신 = kedovi requests set <번호> --status … --agent … --progress … --result …
  * UserPromptSubmit (메인): 업무로 보이는 말을 후보로 적고 번호를 알린다. 에이전트가 그 차례 안에 맥락으로 정한다 (접수 · merge · 답함, 애매하면 「#n 등록할까요?」 → 응이면 접수).
  *   맞장구(응 · 고마워) · 백그라운드 알림 · 다른 세션 · 에이전트 메시지 · 붙여 넣은 요청 표는 적지 않고, 질문은 물음으로(답하면 Stop 이 닫음), 짧은 승인(진행해 · 배포해줘) · 「하던 거 계속」 은 열린 직전 요청에 붙인다,
  *   조작 말(일단 중단 · 그만 · 잠깐)은 직전 업무에 메모로, 열린 요청과 같은 말 · 30초 안에 같은 말은 새로 적지 않는다.
@@ -119,7 +119,7 @@ if (require.main === module) {
     // 표는 이번 차례에 업무가 생겼을 때만 (후보를 업무로 정함 · 이어 붙인 승인 · 같은 말 · 응으로 올림). 질문 · 알림 차례에 매번 붙이면 답이 되풀이된다
     const work = midGo || ['go', 'again', 'promote', 'explicit'].includes(turn.kind) || rows.some((r) => nos.includes(r.no) && L.isOpen(r) && L.isWork(r));
     const t = L.table(rows, 12, L.formatOf(ROOT));
-    const needTable = work && t && !L.TABLE_RE.test(msg);
+    const needTable = work && t && !L.TABLE_RE.test(msg) && !L.LINK_RE.test(msg); // 표가 길면 표 대신 「요청작업: <kedovi requests link 주소>」 한 줄도 된다
     // 이번 차례에 업무로 정한 요청(접수 · 응으로 올림)과 merge 로 붙인 업무에 정리한 제목이 없으면 한 번 되돌린다
     const targets = rows.filter((r) => nos.includes(r.no) && r.status === '합침').map((r) => Number((/#(\d+)/.exec(r.result) || [])[1]));
     const untitled = level(ROOT, 'requestTitle') === 'off' ? [] : rows.filter((r) => (nos.includes(r.no) || targets.includes(r.no)) && L.isOpen(r) && L.isWork(r) && !r.title);
@@ -127,14 +127,14 @@ if (require.main === module) {
     const parts = [];
     if (untitled.length) parts.push(`${untitled.map((r) => `#${r.no} 제목 정리 안 됨 「${r.text.slice(0, 30)}」`).join(' · ')}. 채팅 원문 대신 작업 항목으로 적는다: kedovi requests set <번호> ${TITLE_ARG} (${TITLE_FORM}. 원문은 장부에 남는다). 제목 검사만 끄기: kedovi team-mode enforce title off`);
     if (pending.length) parts.push(`후보 ${pending.map((r) => `#${r.no} 「${r.text.slice(0, 40)}」`).join(' · ')} 를 정하지 않았습니다. 대화 맥락으로 정한다: 새 업무 → kedovi requests set <번호> --status 접수 ${TITLE_ARG} · 열린 업무를 잇는 말 → kedovi requests merge <번호> <업무 번호> --title "<고친 제목>" · 업무 아님 → --status 답함. 애매하면 답 끝에 「#<번호> 새 작업으로 등록할까요?」 한 줄`);
-    if (needTable) parts.push(`열린 요청 ${rows.filter((r) => L.isOpen(r) && L.isWork(r)).length}건이 있는데 답변 끝에 요청 표가 없습니다. 끝난 것 · 맡긴 것은 먼저 상태를 고치고(kedovi requests set <번호> --status 완료|진행|보류|취소 --agent … --result "…"), 답변 끝에 아래 표(kedovi requests table)를 붙여 끝낸다`);
+    if (needTable) parts.push(`열린 요청 ${rows.filter((r) => L.isOpen(r) && L.isWork(r)).length}건이 있는데 답변 끝에 요청 표가 없습니다. 끝난 것 · 맡긴 것은 먼저 상태를 고치고(kedovi requests set <번호> --status 완료|진행|보류|취소 --agent … --result "…"), 답변 끝에 아래 표(kedovi requests table)를 붙여 끝낸다 (표가 길어 답이 길어지면 표 대신 「요청작업: <kedovi requests link 가 준 주소>」 한 줄. 빈 보고를 만들어 표만 넣지 않는다)`);
     block(`${parts.join('\n')}. 끄기: kedovi team-mode enforce req off${needTable ? `\n\n${t}` : ''}`);
   });
 }
 
 /** 상태 고치는 법 한 줄 */
 function howTo(ROOT, no) {
-  return `맡기면 kedovi requests set ${no} --agent <맡은 에이전트> --status 진행 (작업 리더에 맡기면 지시서에 「요청 #${no}」 를 적어 리더가 진행판에 --req ${no} 로 남기게 한다: 여러 리더가 나눠 맡아도 진행 % 가 저절로 합쳐진다. 리더 없이 하면 단계마다 --progress <0~100>), 끝나면 --status 완료 --result "<결과 한 줄>" (보류 · 취소도). 열린 업무가 있으면 답변 끝에 kedovi requests table 의 표를 그대로 붙인다 (${L.formatOf(ROOT) === 'markdown' ? `마크다운 표, 머리 ${L.TABLE_HEAD}` : '코드 블록 안 고정폭 표: 번호 · 상태 · 맡은 · 요청 · 진행 · 결과, 머리 아래 ─ 줄'})`;
+  return `맡기면 kedovi requests set ${no} --agent <맡은 에이전트> --status 진행 (작업 리더에 맡기면 지시서에 「요청 #${no}」 를 적어 리더가 진행판에 --req ${no} 로 남기게 한다: 여러 리더가 나눠 맡아도 진행 % 가 저절로 합쳐진다. 리더 없이 하면 단계마다 --progress <0~100>), 끝나면 --status 완료 --result "<결과 한 줄>" (보류 · 취소도). 열린 업무가 있으면 답변 끝에 kedovi requests table 의 표를 그대로 붙인다 (${L.formatOf(ROOT) === 'markdown' ? `마크다운 표, 머리 ${L.TABLE_HEAD}` : '코드 블록 안 고정폭 표: 번호 · 상태 · 맡은 · 요청 · 진행 · 결과, 머리 아래 ─ 줄'}. 표가 길면 표 대신 「요청작업: <kedovi requests link 가 준 주소>」 한 줄)`;
 }
 
 module.exports = { level };

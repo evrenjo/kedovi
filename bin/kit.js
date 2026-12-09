@@ -1190,7 +1190,8 @@ const GITIGNORE_END = '# <<< kit <<<';
 
 function buildGitignore(current, ws) {
   const block = [GITIGNORE_BEGIN, '# 개인 지침: 공유하지 않는다',
-    '.agents/local.md', LOCAL_CONFIG, 'CLAUDE.local.md', 'AGENTS.override.md', '.claude/settings.local.json', '.handoff-snooze', '.agents/bin/', '.agents/board/', '.agents/board.serve.json', '.agents/reports/', '.agents/traces/', '.agents/history/', '.agents/status/', '.agents/heavy/', '.agents/verify/', '.worktrees/', '.claude/worktrees/',
+    '.agents/local.md', LOCAL_CONFIG, 'CLAUDE.local.md', 'AGENTS.override.md', '.claude/settings.local.json', '.handoff-snooze', '.agents/bin/', '.agents/board/', '.agents/board.serve.json', '.agents/reports/', '.agents/requests/', '.agents/traces/', '.agents/history/', '.agents/status/', '.agents/heavy/', '.agents/verify/', '.worktrees/', '.claude/worktrees/',
+    '# 개인 할 일: 각자 PC 에만 둔다 (팀이 보는 미완 업무는 handoffs/<id>/topics/ 의 완료 조건)', '/handoffs/*/TODO.md',
     '# 문서 사이트: 원본은 docs-site/, HTML 은 각자 kedovi docs build 가 만든다', '.agents/site/', '.agents/site.serve.json', '.agents/site.remote.json',
     '# 팀 에이전트: 모델이 사람마다 다를 수 있어 각자 sync 가 만든다', '.claude/agents/', '.codex/agents/', LOCAL_MANIFEST,
     '# repo: 각자 kedovi install 로 clone 한다', `/${REPOS_DIR}/`, GITIGNORE_END].join('\n');
@@ -1516,7 +1517,7 @@ function resolveModels(root, ws) {
   //   draftCheck = 사람이 읽는 글(이슈 · MR · 댓글 · 기획 repo 커밋)의 형식 검사: 빈칸 자리표시자 · 필수 절 · 긴 글머리 · 이 PC 에만 있는 것 · 소스 코드 표현 (lib/draft.js. block 기본 = 올리기 · 커밋을 막기 · warn 알림만 · off)
   //   usagePace = 주간 사용량 속도가 빠르면 상한을 줄이고 절약 단계에서 implementer-deep 밖의 Opus 호출을 Sonnet 으로 바꿔 띄운다 (Claude Code. block 기본 · warn 알림만 · off)
   //   leadHold = 작업 리더가 자기 팀원이 도는 채 차례를 끝내려 하면 한 번 되돌린다 (Claude Code SubagentStop. block 기본 · off)
-  //   requestLedger = 사용자 요청을 장부(handoffs/<id>/topics/요청-목록.md)에 적고, 열린 요청이 있는데 답변 끝에 요청 표가 없으면 한 번 되돌린다 (Claude Code. block 기본 · warn 기록만 · off)
+  //   requestLedger = 사용자 요청을 장부(.agents/requests/<id>.md)에 적고, 열린 요청이 있는데 답변 끝에 요청 표가 없으면 한 번 되돌린다 (Claude Code. block 기본 · warn 기록만 · off)
   //   requestTitle = 이번 차례에 업무로 정한 요청에 정리한 제목(kedovi requests set --title)이 없으면 한 번 되돌린다 (hooks/request-ledger.js. 요청 장부가 block 일 때만. block 기본 · off)
   //   libraryFirst = 웹 검색 · 주소 읽기 · 조사 요청 때 모은 자료(ai-docs · docs-site/자료실)에서 맞는 것을 먼저 알린다 (hooks/library-first.js. warn 기본 · off)
   //   checkBeforeReview = 리뷰를 맡기는 지시서에 「검사: <명령> 통과」 줄이 없으면 막는다 (리뷰 위임 · 리뷰 역할 에이전트)

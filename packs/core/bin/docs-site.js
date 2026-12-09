@@ -1033,6 +1033,8 @@ function cmdServe(ws) {
   const [t] = targets(ws, arg);
   const dir = path.resolve(t.dir, outFor(t));
   const bg = has('background'); // lib/site.js ensureServer 가 뒤에서 띄울 때: 워크스페이스마다 같은 포트 · 상태 파일 · 출력 없음
+  // --build-first: 만든 적이 없으면 먼저 만든다 (훅이 기다리지 않고 띄울 때)
+  if (has('build-first') && !ours(dir)) require('child_process').spawnSync(process.execPath, [__filename, 'build'], { cwd: t.base || process.cwd(), stdio: 'ignore', timeout: 180000 });
   if (!ours(dir)) throw new Error(`${t.name}: 문서 사이트를 만든 적 없음 (kedovi docs build${t.kind === 'site' ? '' : ` ${t.name}`})`);
   // 워크스페이스 사이트: 이미 떠 있으면 그 주소 (kedovi start 가 띄운 것)
   if (t.kind === 'site' && !opt('port')) {
@@ -1047,6 +1049,7 @@ function cmdServe(ws) {
     const rb = SV.rebuilder({ root: t.base, src: t.dir, tool: __filename, watch: !has('no-watch'), log: (m) => { if (!bg) console.log(`  ${new Date().toTimeString().slice(0, 8)} ${m}`); } });
     apiHandler = SV.api({ root: t.base, src: t.dir, outDir: dir, port: () => port, rebuild: rb.rebuild });
   }
+  let legacySrv = null;
   const server = http.createServer((req, res) => {
     let rel;
     try { rel = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400); res.end(); return; }
@@ -1077,6 +1080,16 @@ function cmdServe(ws) {
       const clear = () => { try { const cur = JSON.parse(fs.readFileSync(st, 'utf8')); if (cur.pid === process.pid) fs.rmSync(st, { force: true }); } catch { /* 없음 */ } };
       process.on('exit', clear);
       for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(0));
+      // 옛 보고 서버(kedovi report serve, 8700 대)는 이 서버로 합쳤다: 떠 있으면 끄고, 그 포트를 듣고 이 주소로 넘긴다 (전에 준 보고 링크용)
+      try {
+        const R = require('../lib/reports');
+        const old = R.readState(t.base);
+        if (old && old.pid && old.pid !== process.pid && R.alive(old.pid)) { try { process.kill(old.pid); } catch { /* 이미 끝남 */ } }
+        try { fs.rmSync(R.stateFile(t.base), { force: true }); } catch { /* 없음 */ }
+        const SV = require('../lib/siteserver');
+        const legacyPort = (old && old.port) || R.basePort(t.base);
+        setTimeout(() => { legacySrv = SV.legacyRedirect({ legacyPort, port: () => port }); }, old && old.pid ? 300 : 0);
+      } catch { /* 넘기기 없이 계속 */ }
     }
     if (bg) return;
     console.log(`● ${t.name}: ${url} (${path.relative(process.cwd(), dir).startsWith('..') ? dir : path.relative(process.cwd(), dir) || dir}, 이 PC 에서만. 끝내기: Ctrl+C). ${t.kind === 'site' ? (has('no-watch') ? '고친 뒤에는 kedovi docs build 하고 새로고침. 의견 · 게시판 · 이슈 쓰기 됨' : 'docs-site/ · issues/ 를 고치면 저절로 다시 만든다. 의견 · 게시판 · 이슈 쓰기 됨') : '고친 뒤에는 kedovi docs build 하고 새로고침'}`);

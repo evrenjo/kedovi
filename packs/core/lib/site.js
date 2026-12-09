@@ -69,7 +69,8 @@ function basePort(root) {
 
 /**
  * 사이트 서버를 뒤에서 띄운다 (이미 떠 있으면 그것). 만든 적이 없으면 build 를 먼저 한 번.
- * 반환 { url, port, pid, started, built } | null (원본이 없을 때). wait=false 면 기다리지 않고 기본 포트 주소를 준다 (훅: 시간 제한이 짧다)
+ * 반환 { url, port, pid, started, built } | null (원본이 없을 때). wait=false 면 기다리지 않고 기본 포트 주소를 준다 (훅: 시간 제한이 짧다).
+ * build: true = 없으면 먼저 만들고 띄움 · false = 없으면 null · 'background' = 만들기까지 뒤에서 (wait=false 와 같이 쓴다)
  */
 function ensureServer(root, { wait = true, build = true } = {}) {
   const info = siteInfo(root);
@@ -77,12 +78,13 @@ function ensureServer(root, { wait = true, build = true } = {}) {
   const cur = serving(info.root);
   if (cur) return { ...cur, started: false, built: info.built };
   let built = info.built;
-  if (!built && build) {
+  const later = build === 'background' && !built; // 만들기까지 뒤에서 (훅: 기다리지 않는다)
+  if (!built && build && !later) {
     spawnSync(process.execPath, [DOCS_TOOL, 'build'], { cwd: info.root, stdio: 'ignore', timeout: 120000 });
     built = fs.existsSync(path.join(info.out, MANIFEST));
   }
-  if (!built) return null;
-  const child = spawn(process.execPath, [DOCS_TOOL, 'serve', '--background'], { cwd: info.root, detached: true, stdio: 'ignore' });
+  if (!built && !later) return null;
+  const child = spawn(process.execPath, [DOCS_TOOL, 'serve', '--background', ...(later ? ['--build-first'] : [])], { cwd: info.root, detached: true, stdio: 'ignore' });
   child.unref();
   if (!wait) { const port = basePort(info.root); return { url: `http://localhost:${port}/`, port, pid: child.pid, started: true, built }; }
   for (let i = 0; i < 40; i += 1) { // 최대 4초

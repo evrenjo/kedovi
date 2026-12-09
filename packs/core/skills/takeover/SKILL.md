@@ -5,7 +5,7 @@ description: 다른 개발자의 핸드오프 기록을 받아 그 사람 작업
 
 # takeover — 인수인계
 
-다른 개발자(`<from>`)의 핸드오프를 읽고, 사용자가 고른 미완 작업은 **내 작업별 기록**으로, 고른 TODO 항목은 **내** `TODO.md` 로 옮겨 이어받는다.
+다른 개발자(`<from>`)의 핸드오프를 읽고, 사용자가 고른 미완 작업을 **내 작업별 기록**으로 옮겨 이어받는다. `TODO.md` 는 개인 할 일이라 각자 PC 에만 있어 인수 대상이 아니다 (옛 워크스페이스에서 커밋돼 있던 것만 보인다).
 `<from>` 의 폴더(`handoffs/<from>/`)는 **읽기만** 한다 — 고치지 않는다.
 
 ## 0. 대상 정하기
@@ -16,7 +16,7 @@ description: 다른 개발자의 핸드오프 기록을 받아 그 사람 작업
 ## 1. 읽기 — 원격 기준
 
 ```bash
-node packs/core/bin/team-status.js --id <from>     # git fetch 후 원격의 LATEST · 미완 작업 · TODO(번호 · 인수 여부)
+node packs/core/bin/team-status.js --id <from>     # git fetch 후 원격의 LATEST · 미완 작업 (TODO 는 옛 커밋이 있을 때만)
 ```
 
 보고:
@@ -26,7 +26,7 @@ node packs/core/bin/team-status.js --id <from>     # git fetch 후 원격의 LAT
 📌 마지막 핸드오프 (YYYY-MM-DD, N일 전): 핵심 · 진행 중
 🌿 작업 브랜치: {repo: 브랜치 (push 됨 | 이 PC 에만 있음)}
 🧩 미완 작업: {작업 이름 (남은 [ ] 수)} …
-📋 TODO: 1. … 2. … (이미 인수된 것은 "인수됨 → 누구")
+📋 TODO (옛 커밋이 있을 때만): 1. … 2. … (이미 인수된 것은 "인수됨 → 누구")
 ```
 
 - 작업 브랜치가 **"이 PC 에만 있음"** 이면 코드를 받을 수 없다고 분명히 알린다 — `<from>` 에게 push 를 부탁해야 한다.
@@ -35,7 +35,7 @@ node packs/core/bin/team-status.js --id <from>     # git fetch 후 원격의 LAT
 
 ## 2. 묻기
 
-"어떤 미완 작업 · TODO 항목을 인수할까요? (이름 · 번호 · 전부 · 안 함)" — 답 없이 옮기지 않는다. 코드가 없는 항목은 그 사정을 함께 적어 권한다.
+"어떤 미완 작업을 인수할까요? (이름 · 번호 · 전부 · 안 함)" — 답 없이 옮기지 않는다. 코드가 없는 항목은 그 사정을 함께 적어 권한다.
 
 ## 3. 옮기기
 
@@ -53,7 +53,7 @@ node packs/core/bin/team-status.js --take <from> --items <번호,…|all>
 
 ## 5. 마무리
 
-- 인수 기록(내 TODO.md · 작업별 기록)은 다음 handoff 가 commit · push 한다. 바로 공유하려면 사용자에게 지금 handoff 할지 묻는다.
+- 인수 기록(작업별 기록)은 다음 handoff 가 commit · push 한다. 바로 공유하려면 사용자에게 지금 handoff 할지 묻는다.
 - 이어서 할 첫 작업 1~2건을 제안한다.
 
 > 터미널에서는 `kedovi team <from>` (보기) · `kedovi team <from> --take <번호,…|all>` (옮기기) 로 같은 일을 한다.

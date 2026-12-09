@@ -8,7 +8,7 @@
 | `handoffs/{id}/topics/<작업>.md` | 작업별 기록: 한 작업(티켓 · 요구사항 ID · 기능·화면)의 결정 · 원인 · 상태 · 남은 일. **미완 업무의 정본** (상태: 진행 중 + 완료 조건 `[ ]`) |
 | `handoffs/{id}/YYYY-Www.md` | 주간 기록: 날짜마다 작업별 한두 줄 + 링크 |
 | `handoffs/{id}/LATEST.md` | 마지막 상태 (재개가 먼저 읽는다, 4KB 이내) |
-| `handoffs/{id}/TODO.md` | 사용자가 등록한 할 일 (사용자가 넣어 달라고 할 때만). 인수한 항목은 `← {원래 사람} 에게서 인수 (날짜)` |
+| `handoffs/{id}/TODO.md` | 사용자가 등록한 개인 할 일 (사용자가 넣어 달라고 할 때만). **이 PC 에만 둔다 (커밋 안 함)** |
 | `handoffs/{id}/INDEX.md` | 작업 색인 (`node packs/core/bin/handoff.js index` 가 만든다) |
 | `handoffs/{id}/archive/` | 오래된 주간 기록 (찾기 도구로만 본다) |
 

@@ -598,7 +598,7 @@ record('금지 문자열(프로젝트 이름)', hits.length === 0, hits.length ?
   p['여러 단위 합산 · 갱신 없음'] = mr.units === '1/3' && mr.pct > 33 && mr.pct < 67 && mr.stale === 35 && /1\/3 \d+%\s+갱신 없음 35분 · 단위 1개 머지/.test(mt) && fresh.stale === 0;
   p['진행 %'] = pr[0].pct > 0 && pr[0].pct < 100 && pr[1].pct === 100 && pr[2].pct === 100 && pr[3].pct === 35;
   const oldWs = path.join(tmp, 'req-old');
-  fs.mkdirSync(path.join(oldWs, 'handoffs', 'u', 'topics'), { recursive: true });
+  fs.mkdirSync(path.join(oldWs, '.agents', 'requests'), { recursive: true });
   fs.writeFileSync(L.fileOf(oldWs, 'u'), '| 번호 | 받은 때 | 요청 | 맡은 에이전트 | 상태 | 결과 |\n|---|---|---|---|---|---|\n| 1 | 12-04 10:00 | 옛 요청 | 메인 | 진행 | 반쯤 |\n');
   const o1 = L.read(oldWs, 'u')[0];
   L.set(oldWs, 'u', 1, { progress: '60' });
@@ -606,7 +606,7 @@ record('금지 문자열(프로젝트 이름)', hits.length === 0, hits.length ?
   p['옛 장부 · --progress'] = o1.result === '반쯤' && o1.progress === null && o2.progress === 60 && o2.result === '반쯤' && /\| 진행 \| 60 · \d\d-\d\d \d\d:\d\d \| 반쯤 \|/.test(fs.readFileSync(L.fileOf(oldWs, 'u'), 'utf8')) && L.read(oldWs, 'u')[0].progressAt.length === 11;
   // 정리한 제목: 표 · 장부의 요청 칸은 제목, 채팅 원문은 원문 칸. 제목 칸이 없는 옛 장부(7칸)도 그대로 읽고 제목을 넣으면 원문이 남는다
   const tw = path.join(tmp, 'req-title');
-  fs.mkdirSync(path.join(tw, 'handoffs', 'u', 'topics'), { recursive: true });
+  fs.mkdirSync(path.join(tw, '.agents', 'requests'), { recursive: true });
   fs.writeFileSync(L.fileOf(tw, 'u'), `${L.HEAD}\n|---|---|---|---|---|---|---|\n| 1 | 12-04 10:00 | 버튼이 왼쪽인데 오른쪽으로 좀 고쳐줘 | 메인 | 진행 | 40 · 12-04 10:30 | 반쯤 |\n| 2 | 12-04 10:05 | 잔액 말고 사용량만 | 메인 | 후보 |  |  |\n`);
   const t1 = L.read(tw, 'u')[0];
   L.set(tw, 'u', 1, { title: '팝업 · 폼 버튼: ① 오른쪽 정렬 (전 화면) ② 설정 창 버튼 순서\n맞춤' });
@@ -1111,7 +1111,7 @@ if (fs.existsSync(EXPORT_JS) && fs.existsSync(path.join(KIT, 'public', '.github'
   record('MCP 역할 지정 · 브라우저 닫기 · 메모리 (역할 MCP · 경고 · 막기 · 서브에이전트 · 집계 · 남은 브라우저 · Docker VM)', Object.values(p).every(Boolean), Object.entries(p).map(([k, v]) => `${k} ${v}`).join(' · '));
 }
 
-// 보고 페이지 · 긴 답 검사: kedovi report new → 파일 · 링크 · 뒤에서 도는 서버(바뀐 보고 다시 만듦) · 현황판 메뉴, 긴 답은 한 번 되돌림
+// 보고 페이지 · 긴 답 검사: kedovi report new → 파일 · 링크 · 문서 사이트 서버 하나(기록 탭: 보고 · 요청 장부 · 핸드오프, 옛 주소 · 옛 포트 넘기기, 빌드에는 없음), 긴 답은 한 번 되돌림
 {
   const dw = path.join(tmp, 'report-ws');
   spawnSync(process.execPath, [path.join(KIT, 'bin', 'kit.js'), 'init', dw, '--type', 'new'], { cwd: tmp, encoding: 'utf8' });
@@ -1121,14 +1121,51 @@ if (fs.existsSync(EXPORT_JS) && fs.existsSync(path.join(KIT, 'public', '.github'
   const made = rp('new', '주문 탭 결과');
   const file = ((made.stdout.match(/^파일: (.+)$/m) || [])[1] || '').trim();
   const link = ((made.stdout.match(/^링크: (.+)$/m) || [])[1] || '').trim();
-  p['파일 · 링크'] = /^\.agents\/reports\/\d{4}-\d\d-\d\d\/\d{4}\.md$/.test(file) && /^http:\/\/127\.0\.0\.1:\d+\/reports\/\d{4}-\d\d-\d\d\/\d{4}\.html$/.test(link) && /^# 주문 탭 결과/.test(fs.readFileSync(path.join(dw, file), 'utf8'));
-  const body = fs.readFileSync(path.join(dw, file), 'utf8').replace('<결론 · 요청 한두 줄: 무엇을 했고 결과가 어떤가>', '시험 12개 통과 REPORT-OK');
+  p['파일 · 링크'] = /^\.agents\/reports\/\d{4}-\d\d-\d\d\/\d{4}\.md$/.test(file) && /^http:\/\/localhost:\d+\/reports\/\d{4}-\d\d-\d\d\/\d{4}\.html$/.test(link) && /^# 주문 탭 결과/.test(fs.readFileSync(path.join(dw, file), 'utf8'));
+  const body = fs.readFileSync(path.join(dw, file), 'utf8').replace('<결론 · 요청 한두 줄: 무엇을 했고 결과가 어떤가>', '시험 12개 통과 REPORT-OK').replace(/<[^<>\n]+>/g, '채움'); // 자리 글을 모두 채운 보고
   fs.writeFileSync(path.join(dw, file), body);
-  const get = (u) => spawnSync(process.execPath, ['-e', `require('http').get(${JSON.stringify(u)},(r)=>{let s='';r.on('data',(d)=>s+=d);r.on('end',()=>{process.stdout.write(r.statusCode+'\\n'+s)})}).on('error',(e)=>process.stdout.write('ERR '+e.message))`], { encoding: 'utf8', timeout: 20000 }).stdout;
-  const page = get(link);
-  const home = get(link.replace(/\/reports\/.*$/, '/'));
-  p['서버가 바뀐 보고를 다시 만듦'] = /^200/.test(page) && page.includes('REPORT-OK') && home.includes('보고 (이 PC)');
-  p['목록 · 끄기'] = /주문 탭 결과 · http:\/\/127\.0\.0\.1/.test(rp('list').stdout) && /껐습니다/.test(rp('stop').stdout) && /^ERR/.test(get(link));
+  const get = (u) => spawnSync(process.execPath, ['-e', `require('http').get(${JSON.stringify(u)},(r)=>{let s='';r.on('data',(d)=>s+=d);r.on('end',()=>{process.stdout.write(r.statusCode+' '+(r.headers.location||'')+'\\n'+s)})}).on('error',(e)=>process.stdout.write('ERR '+e.message))`], { encoding: 'utf8', timeout: 20000 }).stdout;
+  const base = link.replace(/\/reports\/.*$/, '');
+  const rel = link.replace(/^.*\/reports\//, '').replace(/\.html$/, '.md');
+  const SLr = require(path.join(dw, 'packs', 'core', 'lib', 'sitelocal.js'));
+  const Rr = require(path.join(dw, 'packs', 'core', 'lib', 'reports.js'));
+  const api = (q) => { try { return JSON.parse(get(`${base}/_api/local/${q}`).replace(/^[^\n]*\n/, '')); } catch { return {}; } };
+  // 한 서버: 보고 링크는 문서 사이트 주소이고 「기록 › 보고」 화면으로 넘어간다. 본문은 서버가 그때그때 읽는다 (다시 만들지 않음)
+  const moved = get(link);
+  const doc0 = api(`doc?kind=reports&f=${encodeURIComponent(rel)}`);
+  p['한 서버 · 기록 탭으로 넘김'] = Rr.unified(dw) && new RegExp(`^302 /_/reports\\.html\\?f=${encodeURIComponent(rel).replace(/[.]/g, '\\.')}`).test(moved) && /^200/.test(get(`${base}/_/reports.html`)) && !fs.existsSync(path.join(dw, '.agents', 'board.serve.json')) && !fs.existsSync(path.join(dw, '.agents', 'board'));
+  p['보고 본문 · 바뀐 내용 바로 보임'] = doc0.ok && doc0.title === '주문 탭 결과' && doc0.html.includes('REPORT-OK') && doc0.draft === false && doc0.file === file;
+  // 틀만 만들고 채우지 않은 보고: 목록 · check 가 「작성 중」 으로 알린다
+  const blank = ((rp('new', '빈 틀 보고').stdout.match(/^파일: (.+)$/m) || [])[1] || '').trim();
+  const items = api('list?kind=reports').items || [];
+  p['자리 글 남은 보고 = 작성 중'] = items.length === 2 && items.find((x) => x.title === '빈 틀 보고').draft === true && items.find((x) => x.title === '주문 탭 결과').draft === false
+    && /\[작성 중\] 빈 틀 보고/.test(rp('list').stdout) && !/\[작성 중\] 주문 탭 결과/.test(rp('list').stdout) && /자리 글이 남은 보고 1건/.test(rp('check').stdout) && SLr.isDraft('- <결론 · 요청 한두 줄>') && !SLr.isDraft('- 끝냈다');
+  fs.rmSync(path.join(dw, blank), { force: true });
+  // 옛 보고 서버 주소: 같은 프로세스가 옛 포트를 듣고 새 주소로 넘긴다. 핸드오프 · 요청 장부 · 실행 흐름 기록 주소도
+  const oldPort = Rr.basePort(fs.realpathSync(dw)); // 서버는 실제 경로로 포트를 정한다 (macOS 의 /var → /private/var)
+  for (let i = 0; i < 30 && /^ERR/.test(get(`http://127.0.0.1:${oldPort}/`)); i += 1) spawnSync(process.execPath, ['-e', 'setTimeout(()=>{},100)']);
+  const oldHit = get(`http://127.0.0.1:${oldPort}/reports/${rel.replace(/\.md$/, '.html')}`);
+  p['옛 포트 링크 넘김'] = oldHit.startsWith(`302 ${base}/_/reports.html?f=${encodeURIComponent(rel)}`) && get(`http://127.0.0.1:${oldPort}/`).startsWith(`302 ${base}/`)
+    && SLr.legacyPath('/handoffs/kim/LATEST.html') === '/_/handoffs.html?f=kim%2FLATEST.md' && SLr.legacyPath('/handoffs/kim/topics/요청-목록.html') === '/_/requests.html' && SLr.legacyPath('/traces/2026-01-02/a.html') === '/_trace/2026-01-02/a.html' && SLr.legacyPath('/기능/001.html') === null;
+  // 기록 자료 길: 핸드오프 · 요청 장부, 폴더 밖 · md 아닌 것은 못 읽음. 사이트 빌드(공유본)에는 보고가 없다
+  const hand = api('list?kind=handoffs').items || [];
+  const siteText = (function walk(d) { let t = ''; for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); t += e.isDirectory() ? walk(f) : /\.(html|json|js)$/.test(e.name) ? fs.readFileSync(f, 'utf8') : ''; } return t; })(path.join(dw, '.agents', 'site'));
+  p['핸드오프 · 요청 장부 길 · 폴더 밖 막음'] = hand.some((x) => x.rel === 'PLAN.md' && x.group === '공용') && Array.isArray(api('requests').rows) && api('doc?kind=reports&f=..%2F..%2Fworkspace.md').ok === false && api('doc?kind=handoffs&f=..%2FAGENTS.md').ok === false && SLr.fileOf(dw, 'reports', '../local.json') === null;
+  p['사이트 빌드에 보고 없음 · 탭만'] = !siteText.includes('REPORT-OK') && !siteText.includes('주문 탭 결과') && /"group":"기록"/.test(fs.readFileSync(path.join(dw, '.agents', 'site', 'assets', 'nav.js'), 'utf8')) && /"local":"records"/.test(fs.readFileSync(path.join(dw, '.agents', 'site', 'assets', 'nav.js'), 'utf8'));
+  // 요청 장부 화면 주소 · 표 대신 링크 한 줄 · 기록 보기(kedovi board)
+  const rq = spawnSync(process.execPath, [path.join(dw, 'packs', 'core', 'bin', 'requests.js'), 'link'], { cwd: dw, encoding: 'utf8', env });
+  const Lr = require(path.join(dw, 'packs', 'core', 'lib', 'requests.js'));
+  const bd = spawnSync(process.execPath, [path.join(dw, 'packs', 'core', 'bin', 'board.js'), '--no-open'], { cwd: dw, encoding: 'utf8', env });
+  p['요청 장부 링크 · 기록 보기'] = rq.stdout.trim() === `${base}/_/requests.html` && Lr.LINK_RE.test(`요청작업: ${rq.stdout.trim()}`) && !Lr.LINK_RE.test('요청 장부는 나중에') && bd.stdout.includes(`${base}/_/handoffs.html`) && !fs.existsSync(path.join(dw, '.agents', 'board'));
+  // 요청 목록은 이 PC 에만 (.agents/requests/<id>.md, gitignore). 옛 자리(handoffs/<id>/topics/요청-목록.md)에 있으면 처음 읽을 때 옮긴다
+  fs.mkdirSync(path.join(dw, 'handoffs', 'old1', 'topics'), { recursive: true });
+  fs.writeFileSync(path.join(dw, 'handoffs', 'old1', 'topics', '요청-목록.md'), 'OLD-LEDGER\n');
+  const movedTo = Lr.fileOf(dw, 'old1');
+  p['요청 목록: 이 PC 전용 자리 · 옛 파일 옮김'] = path.relative(dw, movedTo).split(path.sep).join('/') === '.agents/requests/old1.md' && fs.readFileSync(movedTo, 'utf8') === 'OLD-LEDGER\n' && !fs.existsSync(path.join(dw, 'handoffs', 'old1', 'topics', '요청-목록.md'))
+    && /\.agents\/requests\//.test(fs.readFileSync(path.join(dw, '.gitignore'), 'utf8')) && /"t":"요청작업"/.test(fs.readFileSync(path.join(dw, '.agents', 'site', 'assets', 'nav.js'), 'utf8')) && /"t":"TODO"/.test(fs.readFileSync(path.join(dw, '.agents', 'site', 'assets', 'nav.js'), 'utf8'));
+  fs.rmSync(path.join(dw, 'handoffs', 'old1'), { recursive: true, force: true }); fs.rmSync(movedTo, { force: true });
+  const stopSite = () => spawnSync(process.execPath, [path.join(dw, 'packs', 'core', 'bin', 'docs-site.js'), 'serve', '--stop'], { cwd: dw, encoding: 'utf8', env });
+  p['목록 · 끄기'] = /주문 탭 결과 · http:\/\/localhost/.test(rp('list').stdout) && /문서 사이트 서버로 합쳐졌습니다/.test(rp('stop').stdout) && /껐습니다/.test(stopSite().stdout) && /^ERR/.test(get(link));
   p['gitignore'] = /\.agents\/reports\//.test(fs.readFileSync(path.join(dw, '.gitignore'), 'utf8'));
   // 긴 답 검사
   const lh = (ev, extra = {}) => spawnSync(process.execPath, [path.join(dw, 'packs', 'core', 'hooks', 'long-answer.js'), '--agent=claude'], { cwd: dw, encoding: 'utf8', input: JSON.stringify({ hook_event_name: ev, session_id: 'long-1', ...extra }), env: { ...process.env, CLAUDE_PROJECT_DIR: dw } }).stdout.trim();
@@ -1138,6 +1175,8 @@ if (fs.existsSync(EXPORT_JS) && fs.existsSync(path.join(KIT, 'public', '.github'
   p['긴 답 한 번 되돌림 · 링크 한 줄만'] = /"block"/.test(b) && /kedovi report new/.test(b) && /다시 쓰지 않습니다/.test(b) && /「자세히: <링크>」 한 줄만/.test(b) && !lh('Stop', { last_assistant_message: long });
   lh('UserPromptSubmit', { prompt: '고쳐줘' });
   p['링크 있으면 · 짧으면 통과'] = !lh('Stop', { last_assistant_message: `${long}\n자세히: http://127.0.0.1:8700/reports/x.html` }) && !lh('Stop', { last_assistant_message: '끝났습니다.\n- a' });
+  lh('UserPromptSubmit', { prompt: '고쳐줘' });
+  p['요청 장부 링크 한 줄도 통과'] = /요청작업: <kedovi requests link/.test(b) && !lh('Stop', { last_assistant_message: `${long}\n요청작업: http://localhost:9156/_/requests.html` });
   lh('UserPromptSubmit', { prompt: '전부 자세히 보여줘' });
   p['길게 요청하면 안 봄'] = !lh('Stop', { last_assistant_message: long });
   lh('UserPromptSubmit', { prompt: '표로 줘' });
@@ -1153,11 +1192,12 @@ if (fs.existsSync(EXPORT_JS) && fs.existsSync(path.join(KIT, 'public', '.github'
   const before = new Set(rp('list', '--n', '50').stdout.split('\n'));
   const ab = ar({ agent_type: 'implementer', last_assistant_message: rep });
   const saved = rp('list', '--n', '50').stdout.split('\n').filter((l) => l && !before.has(l));
-  p['역할 에이전트 긴 보고: 보관 · 되돌림'] = /"block"/.test(ab) && /자세히: http:\/\/127\.0\.0\.1:\d+\/reports\/\d{4}-\d\d-\d\d\/\d{4}-implementer/.test(ab) && saved.some((l) => /implementer 보고: 주문 탭 고침/.test(l));
+  p['역할 에이전트 긴 보고: 보관 · 되돌림'] = /"block"/.test(ab) && /자세히: http:\/\/localhost:\d+\/reports\/\d{4}-\d\d-\d\d\/\d{4}-implementer/.test(ab) && saved.some((l) => /implementer 보고: 주문 탭 고침/.test(l));
   p['다시 멈춤 · 링크 있음 · 짧음 · 다른 에이전트는 보관만'] = !ar({ agent_type: 'implementer', stop_hook_active: true, last_assistant_message: rep }) && !ar({ agent_type: 'implementer', last_assistant_message: `${rep}\n자세히: http://x` }) && !ar({ agent_type: 'implementer', last_assistant_message: '결론: 끝' }) && !ar({ agent_type: 'Explore', last_assistant_message: rep });
-  for (let i = 0; i < 50 && !fs.existsSync(path.join(dw, '.agents', 'board.serve.json')); i += 1) spawnSync(process.execPath, ['-e', 'setTimeout(()=>{},100)']); // 훅이 뒤에서 띄운 서버를 기다렸다 끈다
-  rp('stop');
-  record('보고 페이지 · 긴 답 검사 (파일 · 링크 · 서버 다시 만듦 · 현황판 메뉴 · 목록 · 끄기 · 한 번 되돌림 · 링크 · 길게 요청 · 표 · 에이전트 보고 보관)', Object.values(p).every(Boolean), Object.entries(p).map(([k, v]) => `${k} ${v}`).join(' · '));
+  for (let i = 0; i < 50 && !fs.existsSync(path.join(dw, '.agents', 'site.serve.json')); i += 1) spawnSync(process.execPath, ['-e', 'setTimeout(()=>{},100)']); // 훅이 뒤에서 띄운 서버를 기다렸다 끈다
+  p['훅이 띄운 것도 문서 사이트 서버 하나'] = fs.existsSync(path.join(dw, '.agents', 'site.serve.json')) && !fs.existsSync(path.join(dw, '.agents', 'board.serve.json'));
+  stopSite();
+  record('보고 페이지 · 긴 답 검사 (파일 · 링크 · 문서 사이트 서버 하나 · 기록 탭 · 작성 중 · 옛 주소 넘김 · 빌드에 보고 없음 · 요청 장부 링크 · 목록 · 끄기 · 한 번 되돌림 · 길게 요청 · 표 · 에이전트 보고 보관)', Object.values(p).every(Boolean), Object.entries(p).map(([k, v]) => `${k} ${v}`).join(' · '));
 }
 
 // 킷 문서 사이트 — docs-site/ 가 md(README · docs/*.md) 와 같아야 한다 (md 를 고치면 node bin/docs.js). 메뉴 「기타」 로 빠진 문서가 없어야 한다
@@ -1187,7 +1227,8 @@ if (fs.existsSync(EXPORT_JS) && fs.existsSync(path.join(KIT, 'public', '.github'
   fs.mkdirSync(hd, { recursive: true });
   fs.writeFileSync(path.join(hd, 'LATEST.md'), '# 마지막 핸드오프 (2026-01-05)\n\n## 오늘 핵심\n- 결제 연동 끝\n## 진행 중 / 미커밋\n- 환불 절반\n## 작업 브랜치\n- repos/api: wip/refund (push 됨) — 환불\n');
   fs.writeFileSync(path.join(hd, 'TODO.md'), '# 남은 작업 (mate)\n\n- **환불 마무리** — RefundService\n- **취소 테스트** — tests/payment\n');
-  g(mate, 'mate', 'add', '-A'); g(mate, 'mate', 'commit', '-qm', 'handoff'); g(mate, 'mate', 'push', '-q');
+  const todoIgnored = g(mate, 'mate', 'check-ignore', '-q', 'handoffs/mate/TODO.md').status === 0; // 개인 할 일은 커밋 안 함
+  g(mate, 'mate', 'add', '-A'); g(mate, 'mate', 'add', '-f', 'handoffs/mate/TODO.md'); /* 옛 워크스페이스에서 커밋돼 있던 TODO */ g(mate, 'mate', 'commit', '-qm', 'handoff'); g(mate, 'mate', 'push', '-q');
   const tool = path.join(lead, 'packs', 'core', 'bin', 'team-status.js');
   const js = (...a) => { const r = spawnSync(process.execPath, [tool, ...a, '--json'], { cwd: lead, encoding: 'utf8' }); try { return JSON.parse(r.stdout); } catch { return null; } };
   const ov = js();
@@ -1205,6 +1246,10 @@ if (fs.existsSync(EXPORT_JS) && fs.existsSync(path.join(KIT, 'public', '.github'
   const brief = spawnSync(process.execPath, [path.join(lead, 'packs', 'core', 'hooks', 'handoff-brief.js')], { cwd: lead, encoding: 'utf8', input: '{}' }).stdout.trim();
   const briefOk = brief.split('\n').length === 1 && /lead 마지막 핸드오프 .* 미완 작업 0건 · 내 TODO 1건/.test(brief);
   got.push(`세션 시작 한 줄 ${briefOk}`);
+  // 개인 할 일: gitignore · 옛 커밋은 핸드오프 점검이 추적만 푼다 (파일은 그대로)
+  const hc = spawnSync(process.execPath, [path.join(mate, 'packs', 'core', 'bin', 'handoff.js'), 'check'], { cwd: mate, encoding: 'utf8' });
+  const untracked = todoIgnored && /커밋에서 뺐습니다/.test(hc.stdout) && g(mate, 'mate', 'ls-files', 'handoffs/mate/TODO.md').stdout.trim() === '' && fs.existsSync(path.join(mate, 'handoffs', 'mate', 'TODO.md'));
+  got.push(`TODO 는 커밋 안 함 ${untracked}`);
   // 팀 명단 — 명단 추가 · 제한 켜기 → 명단 밖 id 는 kedovi start 가 멈춤, 팀 현황에 미합류 · 명단에 없음
   const kedovi = (...a) => spawnSync(process.execPath, [path.join(KIT, 'bin', 'kedovi.js'), ...a], { cwd: lead, encoding: 'utf8', env: { ...process.env, KEDOVI_HOME: path.join(tmp, 'team-home') } });
   kedovi('team', 'add', 'lead', 'ghost'); kedovi('team', 'restrict', 'on');
@@ -1221,7 +1266,7 @@ if (fs.existsSync(EXPORT_JS) && fs.existsSync(path.join(KIT, 'public', '.github'
   const who = kedovi('team', 'whoami', '--refresh');
   const whoOk = who.status === 0 && /이 PC 사용자: lead/.test(who.stdout) && /저장소 계정을 읽지 못했습니다: 원격 주소를 읽지 못함/.test(`${who.stdout}${who.stderr}`);
   got.push(`화면 없는 whoami 이유 안내 ${whoOk}`);
-  record('인수인계 (팀 현황 · 인수 · 세션 시작 알림 · 명단)', seen && took && marked && briefOk && rosterOk && whoOk, got.join(' · '));
+  record('인수인계 (팀 현황 · 인수 · 세션 시작 알림 · 명단)', seen && took && marked && briefOk && untracked && rosterOk && whoOk, got.join(' · '));
 }
 
 // 역할 위임 — 표준 프로필: Claude 세션의 리뷰 → Codex, Codex 세션의 구현 → Claude. 상대 CLI 가 있으면 전달자 에이전트, 없으면 fallback 모델
@@ -1500,7 +1545,7 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
   g('config', 'user.name', 'mate'); run(process.execPath, ['bin/kit.js', 'sync'], dir);
   fs.writeFileSync(path.join(dir, 'workspace.json'), fs.readFileSync(wsFile, 'utf8').replace('"lead"', '"lead" '));
   g('add', 'workspace.json'); const blocked = g('commit', '-qm', 'x').status !== 0; g('reset', '-q', 'HEAD', 'workspace.json'); g('checkout', '-q', 'workspace.json');
-  fs.mkdirSync(path.join(dir, 'handoffs', 'mate'), { recursive: true }); fs.writeFileSync(path.join(dir, 'handoffs', 'mate', 'TODO.md'), '# x\n');
+  fs.mkdirSync(path.join(dir, 'handoffs', 'mate'), { recursive: true }); fs.writeFileSync(path.join(dir, 'handoffs', 'mate', 'LATEST.md'), '# x\n'); // TODO.md 는 개인 할 일이라 커밋 대상이 아니다
   g('add', 'handoffs/mate'); const own = g('commit', '-qm', 'handoff').status === 0;
   fs.appendFileSync(path.join(dir, 'handoffs', 'PLAN.md'), '\n');
   g('add', 'handoffs/PLAN.md'); const plan = g('commit', '-qm', 'plan').status === 0;
@@ -3072,10 +3117,10 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
   fs.mkdirSync(path.join(dir, 'handoffs', 'kim', 'topics'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'handoffs', 'kim', 'LATEST.md'), '# 마지막 핸드오프 (2026-10-01)\n\n## 오늘 핵심\n\n- 현황판 시험\n');
   fs.writeFileSync(path.join(dir, 'NOTICE.md'), '# 공지\n\n금요일 배포\n');
-  const r = spawnSync(process.execPath, [path.join(dir, 'packs', 'core', 'bin', 'board.js'), '--no-open', '--no-fetch'], { cwd: dir, encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: dir } });
+  const r = spawnSync(process.execPath, [path.join(dir, 'packs', 'core', 'bin', 'board.js'), '--static', '--no-open', '--no-fetch'], { cwd: dir, encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: dir } });
   const b = (f) => { try { return fs.readFileSync(path.join(dir, '.agents', 'board', f), 'utf8'); } catch { return ''; } };
   const index = b('index.html');
-  const made = r.status === 0 && /현황판<\/h1>/.test(index) && /로드맵 완료 0\/5/.test(index) && /금요일 배포/.test(index) && /<a href="handoffs\/kim\/LATEST.html">kim<\/a>/.test(index);
+  const made = r.status === 0 && !/워크스페이스<\//.test(index) && /현황판<\/h1>/.test(index) && /로드맵 완료 0\/5/.test(index) && /금요일 배포/.test(index) && /<a href="handoffs\/kim\/LATEST.html">kim<\/a>/.test(index);
   const chrome = /<nav class="side"[^>]*>.*kim \(나\)/s.test(index) && /<aside class="toc">/.test(index) && b('handoffs/kim/LATEST.html').includes('현황판 시험') && /설정 요약/.test(b('설정.html'));
   const ignored = fs.readFileSync(path.join(dir, '.gitignore'), 'utf8').includes('.agents/board/');
   record('워크스페이스 현황판 (kedovi board)', made && chrome && ignored, `현황 · 로드맵 · 공지 · 팀 ${made} · 메뉴 · 목차 · 기록 · 설정 ${chrome} · gitignore ${ignored}${r.status ? ` · ${r.stderr.slice(-200)}` : ''}`);

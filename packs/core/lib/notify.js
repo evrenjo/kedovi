@@ -461,7 +461,7 @@ function teamMessages(cfg, changes) {
       const line = handoffLine(h.latest);
       const n = todoCount(h.todo);
       const topics = (h.topics || []).length ? `\n작업: ${h.topics.slice(0, 5).join(', ')}` : '';
-      out.push(`📝 [${p}] ${h.id} 핸드오프${line ? `: ${clip(line, 300)}` : ''}${topics}\nTODO ${n}건`);
+      out.push(`📝 [${p}] ${h.id} 핸드오프${line ? `: ${clip(line, 300)}` : ''}${topics}${String(h.todo || '').trim() ? `\nTODO ${n}건` : ''}`);
     }
   }
   if (cfg.events.includes('handoff') && changes.plan) {

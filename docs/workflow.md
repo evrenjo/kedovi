@@ -268,7 +268,7 @@ flowchart TD
     PQ -->|"있음"| PM
     J{"원격에 내 합류 기록이 있나"}
     J -->|"없음"| JQ{"팀에 합류 기록을 올릴까요?"}
-    JQ -->|"예"| JP["handoffs/&lt;id&gt;/TODO.md 를 워크스페이스 repo 에 push<br/>→ 팀 현황에 합류함"]
+    JQ -->|"예"| JP["handoffs/&lt;id&gt;/.account 를 워크스페이스 repo 에 push<br/>→ 팀 현황에 합류함"]
     JQ -->|"아니오"| E
     J -->|"있음"| E
     JP --> E(["다음: kedovi start"])
@@ -363,7 +363,7 @@ flowchart TD
     Q -->|"시험 케이스"| CSE["kedovi cases (케이스 없는 대상 · 필수 관점 구멍 · 시험과 잇지 못한 케이스 · 판정)<br/>kedovi cases md (추적표) · cases new (바뀐 대상)<br/>← docs-site/테스트/ 관점표 · 케이스 · 대응표 + JUnit 보고서"]
     Q -->|"검증 2단 · 무거운 시험"| VRF["kedovi verify areas --repo R --run (바뀐 파일 → 영역 시험, vars.verify.areaMap)<br/>kedovi verify full --repo R (전체 실제 스택 시험, 릴리스 직전 한 번 · 통과 커밋 기록)<br/>kedovi heavy run -- 명령 · heavy status (줄 · 부하 · 예상 시작 · 끝) · heavy set (코어당 부하 기준)<br/>→ .agents/verify · .agents/heavy · 릴리스 MR 때 기록이 낡았으면 경고"]
     Q -->|"작업 리더 진행판"| LDB["kedovi team step --unit 단위 --stage 단계 (리더, 단계마다 · 15분마다)<br/>kedovi team board (단계 · 끝난 것 · 다음 · 예상 종료 = 실측 범위)<br/>--left 남은 단계 · 단계 종류별 실측 · 무거운 시험 기록 · 예상과 실제 비율 보정<br/>→ .agents/status · 요청 시작 때 바뀐 단위만 훅이 메인에 넣음 · 끝난 리더 단위는 저절로 닫음"]
-    Q -->|"요청 장부"| REQ["기록 방식 kedovi requests mode auto · explicit (안 정하면 세션마다 한 번 물음)<br/>explicit: 요청작업으로 남겨줘 · 토픽으로 관리해 라고 할 때만<br/>auto: 요청 시작 훅이 업무로 보이는 말을 후보로 기록 → 에이전트가 맥락으로 접수 · 합침(merge) · 답함<br/>애매하면 #번호 등록할까요? 한 줄 (맞장구 · 붙여 넣은 표 빼고 · 끼어든 메시지 포함)<br/>kedovi requests set 번호 --status 진행 · 완료 --agent 이름 --progress % --result 결과<br/>표의 요청 칸 = 정리한 제목 (set · merge --title, 대상: 할 일 ① ②) · 채팅 원문은 장부의 원문 칸 · 제목 없으면 한 번 되돌림 (enforce title)<br/>→ handoffs/id/topics/요청-목록.md · 열린 요청은 답변 끝 표 (enforce req)"]
+    Q -->|"요청 장부"| REQ["기록 방식 kedovi requests mode auto · explicit (안 정하면 세션마다 한 번 물음)<br/>explicit: 요청작업으로 남겨줘 · 토픽으로 관리해 라고 할 때만<br/>auto: 요청 시작 훅이 업무로 보이는 말을 후보로 기록 → 에이전트가 맥락으로 접수 · 합침(merge) · 답함<br/>애매하면 #번호 등록할까요? 한 줄 (맞장구 · 붙여 넣은 표 빼고 · 끼어든 메시지 포함)<br/>kedovi requests set 번호 --status 진행 · 완료 --agent 이름 --progress % --result 결과<br/>표의 요청 칸 = 정리한 제목 (set · merge --title, 대상: 할 일 ① ②) · 채팅 원문은 장부의 원문 칸 · 제목 없으면 한 번 되돌림 (enforce title)<br/>→ .agents/requests/id.md (이 PC 에만) · 열린 요청은 답변 끝 표 (enforce req)"]
     Q -->|"답변 시각 표시"| TS["kedovi timestamp on · off · team [--team]<br/>답변 첫 줄에 요청 받은 시각 (기본 켜짐, Claude Code)<br/>→ .agents/local.json (팀은 workspace.json)"]
     Q -->|"진행 방식"| APR["kedovi approach feature · sprint · full · issue (팀장)<br/>기능 단위(기본): 설계 기준 뒤 기능마다 명세 → 설계 → AI 구현 → 검증 → 배포 · 스프린트: 최소 기능부터, 스프린트마다 데모 · 회고 · 전체: 전체 설계 뒤 구축 · 이슈형: 단계 대신 이슈 보드<br/>→ sync · 기본 단계 그대로인 로드맵은 새 뼈대 (이슈형은 고친 로드맵 앞에도 이슈 보드)"]
     Q -->|"유형 바꾸기"| TYP["kedovi type &lt;유형&gt; [--approach a] [--code 이름,…] (팀장)<br/>고칠 repo (현행 → 개발 repo) → 진행 방식<br/>→ 유형 팩 교체 · 로드맵 새 뼈대 (지난 로드맵은 아래에 남김) → sync<br/>→ 그 유형의 빈 문서 쪽 (없는 것만) · 탭 이름 (손대지 않은 메뉴만)"]
@@ -434,7 +434,7 @@ flowchart TD
 | `kedovi usage` | 주간 사용량 속도 · 오늘 몫: 사용률 · 단계 · 줄어든 상한. 빠르거나 오늘 몫이 줄면 훅이 상한을 줄이고, 다 쓰면 한 번 멈춘다 (`kedovi team-mode enforce pace`, 더 허용 `kedovi usage continue`) |
 | `kedovi heavy` | 무거운 시험 순번: `run [--name 이름] -- <명령>`(줄을 서고 차례에 돌림) · `status`(도는 것 · 기다리는 것 · 부하 · 예상 시작 · 끝, 같은 이름 최근 시간 기준) · `set --max-load 코어당 값`(기다리는 작업도 바로 따름) |
 | `kedovi team step` · `kedovi team board` | 작업 리더 진행판: 리더가 단계마다 · `vars.team.leadReportMinutes` 분마다 단계 · 끝난 것 · 다음 · 예상 종료를 적고, 메인 · 사용자가 표로 본다 (tmux 창 없이도). 팀원이 도는 채 끝내는 리더는 훅이 되돌린다 (`kedovi team-mode enforce hold`). 끝났거나 멈춘 단위는 저절로 닫는다. 예상 종료는 단계 종류별 실측 범위로 계산한다 (`--left` 남은 단계) |
-| `kedovi requests` | 요청 장부: `list` · `set <번호> --status … --title "제목" --agent … --result …` · `merge <후보> <업무> --title "새 제목"` · `table`(답변 끝 표, 요청 칸은 정리한 제목) · `add` · `mode auto\|explicit\|ask`(저절로 · 말할 때만). 자동이면 요청 시작 훅이 요청마다 기록하고, 열린 요청은 답변 끝 표로 보인다 (빠지면 되돌림, `kedovi team-mode enforce req`) |
+| `kedovi requests` | 요청 장부: `list` · `set <번호> --status … --title "제목" --agent … --result …` · `merge <후보> <업무> --title "새 제목"` · `table`(답변 끝 표, 요청 칸은 정리한 제목) · `link`(문서 사이트의 「요청작업」 화면 주소) · `add` · `mode auto\|explicit\|ask`(저절로 · 말할 때만). 자동이면 요청 시작 훅이 요청마다 기록하고, 열린 요청은 답변 끝 표로 보인다 (빠지면 되돌림, `kedovi team-mode enforce req`) |
 | `kedovi draft` | 사람이 읽는 글의 틀과 올리기 전 검사: `template <형식>`(작업 항목 · 결함 · MR · 완료 댓글 · 주간보고 · 보고 · 기획 문서) · `check --file <파일> --type <형식>`(빈칸 자리표시자 · 필수 절 · 긴 글머리 · 이 PC 에만 있는 것 · 소스 코드 표현). 수준은 `kedovi team-mode enforce draft` |
 | `kedovi timestamp` | 답변 첫 줄 시각 표시 (Claude Code, 기본 켜짐): 요청 받은 시각 yyyy-MM-dd HH:mm:ss. `on\|off` 이 PC · `team` 이 PC 값 지우기 · `--team` 팀 기본값(팀장). 인자 없이 = 지금 값 |
 | `kedovi approach` | 진행 방식: MVP · 스프린트(최소 기능부터 기능 단위로 하나씩) · 워터폴 · 전체(전체 설계 뒤 구축) · 이슈형(운영 · 유지보수: 이슈마다 운영 반영, 이슈 보드). 인자 없이 = 지금 값 (팀장) |
@@ -447,7 +447,7 @@ flowchart TD
 | `kedovi docs show <ID>` · `refs <ID>` | 기획 문서를 ID 단위로: 정의 부분만 출력 · 그 ID 가 나오는 곳(기획 · 코드 · 이슈 repo, 파일:줄, ★ 정의 · [동결]) |
 | `kedovi delegate watch [id]` · `status [id]` · `list` | 다른 도구에 맡긴 작업(위임)의 진행: 상대 에이전트가 읽고 실행하는 것을 줄마다 · 지금 현황 한 번 · 목록 |
 | `kedovi team watch` | 팀원 tmux 창에 붙기: 지금 팀의 소켓(`claude-swarm-<번호>`)을 찾아 읽기 전용으로 (`--rw` 입력도 · `--print` 명령만) |
-| `kedovi report new "<제목>"` · `link` · `list` · `open` · `serve` · `stop` | 보고 페이지: 채팅은 결론 · 핵심 · `자세히: <링크>`, 자세한 보고는 `.agents/reports/` → 이 PC 웹 페이지(현황판 틀) |
+| `kedovi report new "<제목>"` · `link` · `list` · `check` · `open` · `serve` · `stop` | 보고 페이지: 채팅은 결론 · 핵심 · `자세히: <링크>`, 자세한 보고는 `.agents/reports/` → 문서 사이트의 「기록 › 보고」 화면 (서버는 문서 사이트 서버 하나, 채우지 않은 보고는 「작성 중」) |
 | `kedovi trace run --test <테스트>` · `run --request "<METHOD> <주소>"` · `run --web "<조작 단계>"` · `list` · `open` · `auto` · `keep` · `pin` | 실행 흐름 디버깅 (trace 팩, Java · Python · 웹 화면 · Node): 테스트 · 로컬 서버 요청 · 화면 조작 한 번을 줄마다 값 · SQL · 요청과 함께 기록 → 이 PC 웹 페이지. 리뷰 · 테스트 뒤 바뀐 코드의 테스트를 자동 기록, 문서 사이트 「테스트 › 디버깅 기록」 |
 | `kedovi tips` | 화면 보기 안내: `/tui fullscreen` · `/focus` · `Ctrl+O` (start 가 처음 한 번) |
 | `kedovi suggest` | 기능 추천 기록: 대화 중 추천받은 기능 · 결정(씀 · 안 씀) 보기 · 다시 묻기 · 끄기 |
@@ -466,7 +466,7 @@ flowchart TD
 | `kedovi gitlab wait` · `merge` · `create` · `play` · `retry` · `cancel` | 배포 연쇄 (gitlab 팩): 지금 커밋의 파이프라인이 끝날 때까지 대기 · 머지할 수 있는지 확인 뒤 머지(머지 커밋 SHA) · 열린 MR 다시 쓰기 · 수동 작업 실행 · 실패한 작업 다시 실행 · 겹친 파이프라인 취소. 머지 · 취소는 `vars.gitlab.agentMerge` 가 true 일 때만, 모두 `--yes` 없으면 확인 문구만 |
 | `kedovi release` | 운영 배포 연쇄 (gitlab 팩): 배포 전 판정(같은 트리 develop 파이프라인 성공 · 그 뒤 CI 설정 안 바뀜 · repo 확인 명령, 실패면 develop 파이프라인부터) → develop → release MR → MR 파이프라인 → 머지 → release 파이프라인 → `--deploy` 면 배포 작업. 파이프라인은 하나씩, 일시 오류만 다시 실행, `--yes` 없으면 계획만 |
 | `kedovi gitlab busy` · `runner-watch` | 자원 경합 확인(같은 러너의 도는 파이프라인 · 이 PC 의 무거운 프로세스) · 러너 감시 넣기(디스크 · 대기열 · 작업 시간 급증 알림, docker 캐시 상한, launchd · systemd 파일) |
-| `kedovi board` | 워크스페이스 현황판: 로드맵 · 팀원별 마지막 핸드오프 · 미완 작업 · 공지 + 기록(핸드오프 · 로드맵 · 모델 조사 · 설정 요약). 이 PC 의 `.agents/board/` 에 만들어 브라우저로 연다 (보기 전용) |
+| `kedovi board` | 기록 보기: 문서 사이트의 「기록」 탭(보고 · 로드맵 · 핸드오프)을 브라우저로 연다. 문서 사이트 원본이 없는 옛 구조에서는 현황판을 이 PC 의 `.agents/board/` 에 만든다 (보기 전용) |
 | `kedovi screens inventory <화면 ID>` | 화면 정본 판정 + 정본 요소 체크리스트 `handoffs/<나>/screens/<화면 ID>.md` (screens 팩). 둘 다 있고 다르거나 둘 다 없으면 멈추고 묻는다 |
 | `kedovi screens checklist <화면 ID>` | 체크리스트 점검: `--start` 착수 전(데이터 원천) · 기본 완료 전(판정 · 결정 없는 다름 · 후속 없는 보류 · 배치 · 비교) · `--md` MR 본문 표 |
 | `kedovi screens review <화면 ID…> [--implement]` | 구현 · 리뷰 지시서용 화면 정본 대조 블록 (`kedovi delegate` 는 역할에 맞게 저절로) |
@@ -499,7 +499,7 @@ flowchart TD
       H3 -->|"예"| H4["브랜치 push · 「작업 브랜치」에 기록"]
       H3 -->|"아니오"| H5["「이 PC 에만 있음」 기록"]
       H2 -->|"없음"| H6
-      H4 --> H6["handoffs/이개발/<br/>topics/&lt;작업&gt;.md (자세히, 완료 조건 [ ] = 미완 작업) · 주간 기록 (날짜마다 한두 줄)<br/>LATEST · INDEX · TODO(사용자가 넣어 달라고 할 때만)"]
+      H4 --> H6["handoffs/이개발/<br/>topics/&lt;작업&gt;.md (자세히, 완료 조건 [ ] = 미완 작업) · 주간 기록 (날짜마다 한두 줄)<br/>LATEST · INDEX · TODO(사용자가 넣어 달라고 할 때만, 이 PC 에만)"]
       H6 --> HP["로드맵 handoffs/PLAN.md (팀 공용)<br/>끝낸 칸 · 단계 상태를 바꿀까요? → 예면 고침"]
       HP --> HC["kedovi handoff archive · index · check<br/>(LATEST 4KB · 하루 3KB · 진행 중인데 완료 조건 없음 ✖ · 로드맵 갱신 누락 ⚠)"]
       H5 --> H6
@@ -511,8 +511,8 @@ flowchart TD
       T1["팀 현황 · kedovi team"] --> T2["git fetch → 원격의 모든 handoffs/*/ 를 읽기만"]
       T2 --> T3["로드맵 한 줄 · 사람마다 마지막 날짜 · 핵심 · 진행 중 · 작업 브랜치 · 미완 작업 · TODO · N일째 갱신 없음"]
       T3 --> R1["인수인계 이개발 (takeover) · kedovi team 이개발"]
-      R1 --> R2{"어떤 미완 작업 · TODO 항목을 인수할까요?"}
-      R2 -->|"번호 · 전부"| R3["미완 작업 → 내 작업별 기록<br/>TODO 항목 → 내 TODO.md (← 이개발 에게서 인수)"]
+      R1 --> R2{"어떤 미완 작업을 인수할까요?"}
+      R2 -->|"번호 · 전부"| R3["미완 작업 → 내 작업별 기록 (이개발 에게서 인수)<br/>TODO 는 개인 할 일이라 대상 아님"]
       R3 --> R4["작업 브랜치가 push 돼 있으면 그 브랜치에서 이어서"]
       R4 --> R5["다음 핸드오프에서 push → 팀 현황에 인수됨"]
     end
@@ -520,7 +520,7 @@ flowchart TD
     H7 -.-> S1
 ```
 
-- 팀원은 `kedovi install` 때 합류 기록(`handoffs/<id>/TODO.md`)을 올려 바로 팀 현황에 보인다. 리더는 `kedovi init` 때 만들어져 첫 커밋에 함께 올라간다.
+- 팀원은 `kedovi install` 때 합류 기록(`handoffs/<id>/.account`)을 올려 바로 팀 현황에 보인다. 리더는 `kedovi init` 때 만들어져 첫 커밋에 함께 올라간다.
 - 리더가 명단(`kedovi team add`)을 두면 팀 현황에 "미합류"(명단에만 있음)와 "명단에 없음"(합류했지만 명단 밖)도 보인다.
 - 각자 자기 폴더(`handoffs/<id>/`)만 쓴다. 예외는 팀 공용 로드맵 `handoffs/PLAN.md` 하나로, 단계 상태를 바꾼 사람이 고친다 (설정 잠금이어도 팀원이 커밋할 수 있다).
 - 로드맵은 `kedovi init` 이 유형 · 진행 방식 · 스택마다 기본 단계로 만든다. 전체 방식은 화면이 있으면 화면설계(시안 → 프로토타입)를 요구사항 뒤 · 설계 앞에, DB 가 있으면 데이터 설계를 구현 앞에 넣고, 스프린트 방식은 「스프린트 계획 → 구현 → 데모 → 회고」 를 반복하며 `## 이번 스프린트`(목표 · 끝 날짜(선택) · 기능 = 구현 단계의 하위 작업) · `## 백로그` · `## 지난 스프린트` 를 둔다. 끝 날짜가 지났는데 데모 전이면 `kedovi plan check` 가 ⚠ 로 알린다. `kedovi upgrade` 는 없을 때 만들고, 기본 단계 그대로면 스택 단계를 더한다. 사람이 고친 로드맵에 그 단계가 없으면 `kedovi plan` 이 ⚠ 로 알린다. 단계·영역을 끝낸 보고에는 `kedovi plan` 블록(흐름도 · 지금 단계 표 · 이번에 생긴 것 · 다음)이 붙고, PLAN.md 가 바뀐 push 는 팀 방에 알린다.
@@ -537,12 +537,13 @@ flowchart TD
 | `.worktrees/<repo>/<단위>/` | kedovi worktree add · clean | 이 PC 만 (gitignore) | 작업 폴더 · 로컬 임시 브랜치 `kedovi/<단위>` (merge · remove · clean 때 지운다). 작업 폴더는 여기에만 만든다 (`git worktree add` 로 repo 옆에 만들면 훅이 막는다) |
 | `CLAUDE.local.md` · `AGENTS.override.md` · `.claude/settings.local.json` | sync | 이 PC 만 | 개인 지침 · 역할 위임 표 · 설정 잠금 지침과 편집 금지(팀원) |
 | `AGENTS.md` · `CLAUDE.md` · `.claude/settings.json` · `.codex/config.toml` | sync | git 공유 | 규칙 · 스킬 · 훅 · 팀 메인 모델 |
-| `handoffs/<id>/` | handoff · 인수(resume <id> · kedovi team --take) | git 공유 (워크스페이스 repo) | 본인 작업별 기록(미완 작업의 정본) · LATEST · 주간 기록 · TODO(사용자가 등록한 것). 각자 자기 폴더만 |
+| `handoffs/<id>/` | handoff · 인수(resume <id> · kedovi team --take) | git 공유 (워크스페이스 repo) | 본인 작업별 기록(미완 작업의 정본) · LATEST · 주간 기록. TODO(개인 할 일)는 이 PC 에만 (gitignore). 각자 자기 폴더만 |
 | `handoffs/PLAN.md` | init · upgrade(없을 때 · 기본 단계 그대로일 때 스택 단계 더함) · handoff(묻고 상태 갱신) | git 공유 (워크스페이스 repo) | 로드맵: 단계 · 상태 · 시작·완료 날짜 · 단계별 하위 작업 · 분모 변경 · 지난 릴리스 |
 | `handoffs/MODELS.md` | team 스킬(웹 검색으로 모델을 조사했을 때) | git 공유 (워크스페이스 repo) | 모델 조사: 모델 · 회사 · 확인일 · 작업 유형별 강점 · 출처 |
 | `.agents/status/site-server.json` | `kedovi start` | 이 PC 만 (gitignore) | 백그라운드 문서 사이트 서버 (pid · 포트 · 폴더). 떠 있으면 다음 start 가 다시 쓴다 |
-| `.agents/board/` | `kedovi board` · `kedovi report` | 이 PC 만 (gitignore) | 현황판 HTML (매번 다시 만든다, 보고 포함) |
-| `.agents/reports/<날짜>/<시각>.md` | `kedovi report new` | 이 PC 만 (gitignore) | 보고 페이지 원본 (채팅의 `자세히: <링크>` 가 가리키는 곳) |
+| `.agents/board/` | `kedovi board` · `kedovi report` | 이 PC 만 (gitignore) | 현황판 HTML (문서 사이트 원본이 없는 옛 구조에서만 만든다) |
+| `.agents/requests/<id>.md` | 요청 시작 훅 · `kedovi requests` | 이 PC 만 (gitignore) | 요청 목록 (내가 에이전트에게 한 요청. 문서 사이트의 「나 › 요청작업」 이 읽는다) |
+| `.agents/reports/<날짜>/<시각>.md` | `kedovi report new` | 이 PC 만 (gitignore) | 보고 원본 (채팅의 `자세히: <링크>` 가 가리키는 곳. 문서 사이트의 「기록 › 보고」 가 읽는다) |
 | `.agents/traces/<날짜>/<시각>-<대상>.json` | `kedovi trace run` · 리뷰 · 테스트 뒤 자동 기록 | 이 PC 만 (gitignore) | 실행 흐름 기록 (값 · SQL · 지나간 소스 · 바뀐 줄 포함, 실제 데이터가 들어 있다). 목록 `index.json` · 핀 `pins.json` · 자동 기록 로그 `auto.log`. 200건 · 500MB 넘으면 옛것부터 지움 |
 | `docs-site/` | 사람 · 에이전트 · `kedovi docs adopt` · init(뼈대) · upgrade(기획 repo 가 없을 때 뼈대) | git 공유 (워크스페이스 repo) | 사람 문서 원본: 개요 · 설계 · 기능(기능마다 한 파일) · 화면 · 데이터 · 자료실, 메뉴 `docs-site.json`. 새로 쓰는 md 는 워크스페이스 커밋 훅이 글 형식을 본다 |
 | `.agents/site/` · `.agents/site.serve.json` | `kedovi docs build` · `kedovi docs serve` | 이 PC 만 (gitignore) | 워크스페이스 문서 사이트 HTML · 빌드 DB(`assets/site-db.json`) · 떠 있는 서버 주소. Pages 는 CI 가 따로 빌드한다 |

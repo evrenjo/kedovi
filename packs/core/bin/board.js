@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // 워크스페이스 현황판: 로드맵 · 팀원별 마지막 핸드오프 · 미완 작업 · 공지와 기록(핸드오프 · 로드맵 · 모델 조사 · 설정 요약)을 문서 사이트와 같은 틀의 HTML 로. 실행: kedovi board [--no-open] [--no-fetch]
 /*
+ * 문서 사이트(docs-site/ 원본)가 있는 워크스페이스에서는 따로 만들지 않고 그 사이트의 「기록」 탭을 연다 (보고 · 요청 장부 · 로드맵 · 핸드오프가 거기 있다).
+ * 아래는 문서 사이트가 없는 옛 구조 (또는 --static):
  * 보기 전용. 이 PC 의 .agents/board/ 에 만든다 (gitignore. 현황이 매번 바뀌고 사람마다 달라 커밋하지 않는다).
  * 팀 현황은 kedovi team 과 같은 기준(git fetch 뒤 upstream, 본인 폴더는 작업 폴더), 로드맵은 kedovi plan 과 같은 계산.
  */
@@ -102,6 +104,18 @@ function settings(t) {
 }
 
 function main() {
+  if (!has('static')) {
+    let S = null;
+    try { S = require('../lib/site'); } catch { /* 옛 킷 */ }
+    if (S && S.siteInfo(ROOT).layout === 'workspace') {
+      const r = S.ensureServer(ROOT);
+      if (!r) { console.error('✖ 문서 사이트를 띄우지 못했습니다 (kedovi docs build 뒤 kedovi docs serve)'); process.exit(1); }
+      const url = `${r.url}${require('../lib/sitelocal').VIEW.handoffs}`;
+      if (!has('quiet')) console.log(`✔ 기록(보고 · 요청 장부 · 로드맵 · 핸드오프): ${url}  (문서 사이트의 「기록」 탭, 이 PC 에서만)`);
+      if (!has('no-open')) { const opener = process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : ['xdg-open', [url]]; spawnSync(opener[0], opener[1], { stdio: 'ignore' }); }
+      return;
+    }
+  }
   const t = team();
   const plan = P.read(ROOT);
   const rec = records();
@@ -117,7 +131,7 @@ function main() {
   const files = { 'README.md': dashboard(t, plan), '설정.md': settings(t), ...rec.files, ...repFiles };
   const ids = [...new Set(Object.keys(rec.files).map((f) => (f.match(/^handoffs\/([^/]+)\//) || [])[1]).filter((x) => x && !/\.md$/.test(x)))].sort((x, y) => (x === me ? -1 : y === me ? 1 : x.localeCompare(y)));
   const config = {
-    title: `${ws.project.title || ws.project.name} 워크스페이스`, version: `kedovi ${(ws.kit || {}).version || ''}`.trim(),
+    title: `${ws.project.title || ws.project.name} 문서`, version: `kedovi ${(ws.kit || {}).version || ''}`.trim(),
     groups: [
       { group: '현황', icon: '◆', files: ['README.md', '설정.md'] },
       ...(reps.length ? [{ group: '보고 (이 PC)', icon: '▤', files: reps.slice(0, 200).map((r) => `reports/${r}`) }] : []),

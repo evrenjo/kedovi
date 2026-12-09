@@ -4,12 +4,15 @@
  * 명령
  *   new "<제목>"        .agents/reports/<날짜>/<시각>.md 를 틀로 만들고 (제목은 첫 줄) 파일 경로 · 링크를 준다 (AI 가 그 파일에 쓴다)
  *   link <파일>         그 보고의 링크 (이 PC 웹 서버가 없으면 띄운다)
- *   list [--n 10]       최근 보고
+ *   list [--n 10]       최근 보고 (틀의 자리 글이 남은 보고는 「작성 중」)
+ *   check               틀만 만들고 채우지 않은 보고(자리 글이 남은 것)를 알린다
  *   open [파일]         브라우저로 연다 (없으면 가장 최근)
- *   serve [--port N]    현황판 · 보고를 http://127.0.0.1:<포트>/ 로 (앞에서 계속). 보통은 new · link 가 뒤에서 띄운다
- *   stop                뒤에서 띄운 서버를 끈다
- * 보고는 이 PC 에만 둔다 (.agents/reports/, gitignore). 남길 것은 핸드오프로. 페이지는 kedovi board 와 같은 문서 사이트 틀
- * 서버는 이 PC 에서만 열린다(127.0.0.1). 페이지를 열 때 보고 · 기록이 바뀌었으면 다시 만든다. /traces/ 는 실행 흐름 기록(trace 팩, kedovi trace)
+ *   serve [--port N]    문서 사이트 서버를 띄운다 (보고는 그 사이트의 「기록」 탭). 보통은 new · link 가 뒤에서 띄운다
+ *   stop                뒤에서 띄운 옛 보고 서버를 끈다 (문서 사이트 서버는 kedovi docs serve --stop)
+ * 보고는 이 PC 에만 둔다 (.agents/reports/, gitignore). 남길 것은 핸드오프로.
+ * 서버는 문서 사이트 서버 하나다 (kedovi docs serve, 이 PC 에서만 열린다): 보고 · 요청 장부 · 로드맵 · 핸드오프는 그 사이트의 「기록」 탭에서 그때그때 읽어 보인다 (사이트 빌드에는 넣지 않는다).
+ *   전에 준 보고 링크(옛 보고 서버 포트)는 사이트 서버가 그 포트를 듣고 새 주소로 넘긴다.
+ * 문서 사이트 원본(docs-site/)이 없는 옛 구조에서만 이 도구가 현황판 · 보고 서버를 따로 띄운다 (/traces/ 는 실행 흐름 기록)
  */
 'use strict';
 const fs = require('fs');
@@ -45,7 +48,7 @@ function reports() {
       if (e.isDirectory()) walk(p);
       else if (e.name.endsWith('.md')) {
         const text = fs.readFileSync(p, 'utf8');
-        out.push({ rel: path.relative(ROOT, p).split(path.sep).join('/'), file: p, mtime: fs.statSync(p).mtimeMs, title: ((text.match(/^#\s+(.+)$/m) || [])[1] || e.name).trim() });
+        out.push({ rel: path.relative(ROOT, p).split(path.sep).join('/'), file: p, mtime: fs.statSync(p).mtimeMs, title: ((text.match(/^#\s+(.+)$/m) || [])[1] || e.name).trim(), draft: require('../lib/sitelocal').isDraft(text) });
       }
     }
   })(base);
@@ -108,7 +111,7 @@ function blanks(file) {
 
 /** 현황판 다시 만들기 (보고 포함, fetch 없이, 브라우저 열지 않음) */
 function rebuild() {
-  spawnSync(process.execPath, [path.join(__dirname, 'board.js'), '--no-open', '--no-fetch', '--quiet'], { cwd: ROOT, stdio: 'ignore' });
+  spawnSync(process.execPath, [path.join(__dirname, 'board.js'), '--static', '--no-open', '--no-fetch', '--quiet'], { cwd: ROOT, stdio: 'ignore' });
 }
 
 /** 보고 · 기록의 마지막 변경 시각 */
@@ -124,6 +127,11 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 
 function serve() {
   const quiet = argv.includes('--quiet');
+  if (R.unified(ROOT)) { // 문서 사이트가 있으면 그 서버 하나로
+    const port = ensureServer();
+    if (!quiet) console.log(`✔ 문서 사이트: http://localhost:${port}/  (보고 · 요청 장부 · 핸드오프는 「기록」 탭. 끄기: kedovi docs serve --stop)`);
+    return;
+  }
   let built = 0;
   const fresh = () => { const t = sourceTime(); if (!built || t > built) { rebuild(); built = Date.now(); } };
   fresh();
@@ -162,12 +170,15 @@ if (cmd === 'new') cmdNew(rest.join(' '));
 else if (cmd === 'link') { if (!rest[0]) { console.error('사용법: kedovi report link <파일>'); process.exit(1); } blanks(rest[0]); console.log(urlOf(ensureServer(), rest[0])); }
 else if (cmd === 'open') { const f = rest[0] || (reports()[0] || {}).file; if (!f) { console.log('보고가 없습니다 (kedovi report new "<제목>")'); } else { const u = urlOf(ensureServer(), f); console.log(u); open(u); } }
 else if (cmd === 'serve') serve();
-else if (cmd === 'stop') { const st = readState(); if (st && st.pid && alive(st.pid)) { process.kill(st.pid); console.log(`✔ 서버를 껐습니다 (포트 ${st.port})`); } else console.log('뒤에서 도는 서버가 없습니다'); try { fs.unlinkSync(STATE); } catch { /* 없음 */ } }
+else if (cmd === 'stop') { const st = readState(); if (st && st.pid && alive(st.pid)) { process.kill(st.pid); console.log(`✔ 서버를 껐습니다 (포트 ${st.port})`); } else console.log(R.unified(ROOT) ? '보고 서버는 문서 사이트 서버로 합쳐졌습니다 (끄기: kedovi docs serve --stop)' : '뒤에서 도는 서버가 없습니다'); try { fs.unlinkSync(STATE); } catch { /* 없음 */ } }
 else if (!cmd || cmd === 'list') {
   const list = reports().slice(0, Number(opt('n')) || 10);
   if (!list.length) console.log('보고가 없습니다 (kedovi report new "<제목>")');
-  const st = readState();
-  const port = st && st.pid && alive(st.pid) ? st.port : null;
-  for (const r of list) console.log(`${new Date(r.mtime).toLocaleString()} · ${r.title} · ${port ? urlOf(port, r.file) : r.rel}`);
-} else { console.error('사용법: kedovi report new "<제목>" · link <파일> · list · open [파일] · serve [--port N] · stop'); process.exit(1); }
+  const port = R.servingPort(ROOT);
+  for (const r of list) console.log(`${new Date(r.mtime).toLocaleString()} · ${r.draft ? '[작성 중] ' : ''}${r.title} · ${port ? urlOf(port, r.file) : r.rel}`);
+} else if (cmd === 'check') {
+  const drafts = reports().filter((r) => r.draft);
+  if (!drafts.length) console.log('✔ 채우지 않은 보고 없음');
+  else { console.log(`⚠ 틀의 자리 글이 남은 보고 ${drafts.length}건 (채우거나 지운다):`); for (const r of drafts.slice(0, 30)) console.log(`  ${r.rel} · ${r.title}`); if (drafts.length > 30) console.log(`  … ${drafts.length - 30}건 더`); }
+} else { console.error('사용법: kedovi report new "<제목>" · link <파일> · list · check · open [파일] · serve [--port N] · stop'); process.exit(1); }
 

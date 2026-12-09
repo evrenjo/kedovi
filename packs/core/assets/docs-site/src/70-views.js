@@ -57,7 +57,7 @@
   var WorkRows = function (props) {
     return props.list.length ? props.list.map(function (w, i) {
       return html`<div class="dl" key=${i}><span class="kind">${w.k}</span><span class="dt">${w.t}</span><span class="dm">${w.m}</span><${DS.Go} href=${w.href} ext=${w.ext} onClick=${w.key ? function () { var r = Object.assign({}, DS.my.get("read", {})); r[w.key] = 1; DS.my.set("read", r); } : undefined} /></div>`;
-    }) : html`<${Empty}>${props.me ? "맡은 일이 없습니다" : "나 › 프로필에서 내 아이디를 고르면 내 일이 모입니다"}<//>`;
+    }) : html`<${Empty}>${props.me ? "맡은 일이 없습니다" : "나 › 프로필에서 내 아이디를 고르면 TODO 가 모입니다"}<//>`;
   };
   DS.WorkRows = WorkRows;
 
@@ -147,7 +147,7 @@
         <//>
       </div>
       <div class="dash-grid three">
-        <${Card} title=${"내 일" + (me ? " · " + me : "")} link=${U("_/me/work.html")} linkText="내 일 전체"><${WorkRows} list=${DS.myWork(db, me).slice(0, 5)} me=${me} /><//>
+        <${Card} title=${"TODO" + (me ? " · " + me : "")} link=${U("_/me/work.html")} linkText="TODO 전체"><${WorkRows} list=${DS.myWork(db, me).slice(0, 5)} me=${me} /><//>
         <${Card} title="열린 이슈" link=${U("_/issues/board.html")} linkText="처리 보드">
           ${issues.length ? issues.slice(0, 5).map(function (i) { return html`<div class="dl" key=${i.id}><span class="idc">${i.id}</span><span class="dt">${i.title}</span><${DS.State} k=${/검증/.test(i.stage) ? "done" : /접수/.test(i.stage) ? "wait" : "cur"}>${i.stage || i.state}<//><${DS.Go} href=${i.url} ext=${true} /></div>`; }) : html`<${Empty}>열린 이슈가 없습니다<//>`}
         <//>

@@ -419,3 +419,8 @@ table.vt td:first-child{white-space:nowrap}.go-td{width:32px;text-align:right;wh
 .fl-row .rel-i .go{width:20px;height:20px}
 .ifields{display:inline-flex;flex-wrap:wrap;gap:4px}.ifields code{font-size:12px}
 .ds-tiers-cap{margin:4px 0 8px}
+/* 기록 탭 (이 PC 전용): 보고 · 요청 장부 · 핸드오프 */
+.filter-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.view td.nowrap{white-space:nowrap}
+.view details.req-orig{margin:4px 0 0;padding:0;border:0;background:none;font-size:12px;color:var(--muted)}.view details.req-orig summary{cursor:pointer;width:max-content;padding:0}
+.local-rec{display:grid;gap:8px;min-width:0}.local-doc{min-width:0}

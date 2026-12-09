@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 팀 현황·인수인계. 실행: node packs/core/bin/team-status.js [--id <id>] [--take <id> --items 1,3|all] [--json] [--no-fetch]
 /*
- * 모든 개발자의 handoffs/<id>/LATEST.md · 미완 작업(topics/ 진행 중 + 완료 조건 [ ]) · TODO.md(사용자가 등록한 것)를 모아 누가 언제 무엇을 얼마나 했는지 보여 준다.
+ * 모든 개발자의 handoffs/<id>/LATEST.md · 미완 작업(topics/ 진행 중 + 완료 조건 [ ])을 모아 (TODO.md 는 개인 할 일: 각자 PC 에만 있어 본인 것만 보인다. 옛 워크스페이스에서 커밋된 것은 그대로 읽는다) 누가 언제 무엇을 얼마나 했는지 보여 준다.
  *   기준: git fetch 뒤 워크스페이스 upstream(@{u}) 의 파일 — 작업 폴더를 바꾸지 않는다(읽기 전용). 본인 폴더는 작업 폴더 것이 더 새로우면 그것.
  *   upstream 이 없으면 작업 폴더.
  * --id <id>            그 사람의 LATEST · TODO(번호 · 인수 여부) 전문
@@ -47,7 +47,7 @@ function openTopics(id) {
 function people() {
   const ids = new Set();
   const listed = up ? (git(ROOT, ['-c', 'core.quotepath=false', 'ls-tree', '-r', '--name-only', up, '--', 'handoffs/']) || '').split('\n') : [];
-  for (const f of listed) { const m = f.match(/^handoffs\/([^/]+)\/(LATEST|TODO)\.md$/); if (m) ids.add(m[1]); }
+  for (const f of listed) { const m = f.match(/^handoffs\/([^/]+)\/(?:(?:LATEST|TODO)\.md|\.account)$/); if (m) ids.add(m[1]); }
   try {
     for (const d of fs.readdirSync(path.join(ROOT, 'handoffs'), { withFileTypes: true })) {
       if (d.isDirectory() && (!up || d.name === me)) ids.add(d.name);
@@ -100,7 +100,7 @@ function collect() {
       doing: firstLines(findSection(secs, '진행 중'), 3),
       branches: firstLines(findSection(secs, '작업 브랜치'), 10),
       todo: todoItems(todo), latest, todoRaw: todo, open: openTopics(id).map((t) => ({ name: t.name, left: t.todo })),
-      joined: !!(latest || todo), inRoster: ROSTER.includes(id) || ROSTER.includes(accountOf(id)),
+      joined: !!(latest || todo || readFile(id, '.account')), inRoster: ROSTER.includes(id) || ROSTER.includes(accountOf(id)),
     };
   });
   // 인수 — 다른 사람 TODO 의 "← <id> 에게서 인수" 표시로 원래 항목을 찾는다
@@ -127,6 +127,7 @@ function take(from, which) {
   const all = collect();
   const p = all.find((x) => x.id === from);
   if (!p) { console.error(`✖ ${from} 의 핸드오프가 없습니다 (있는 사람: ${all.map((x) => x.id).join(', ') || '없음'})`); process.exit(1); }
+  if (!p.todo.length) { console.error(`✖ ${from} 의 TODO 가 없습니다. TODO.md 는 개인 할 일이라 각자 PC 에만 있습니다 (커밋 안 함). 미완 작업은 그 사람의 작업별 기록(handoffs/${from}/topics/)을 읽어 인수합니다`); process.exit(1); }
   const picks = which === 'all' ? p.todo.map((_, i) => i + 1) : String(which || '').split(',').map((x) => parseInt(x, 10)).filter((n) => n >= 1 && n <= p.todo.length);
   if (!picks.length) { console.error(`✖ --items 에 옮길 번호(1~${p.todo.length}) 또는 all 을 주세요`); process.exit(1); }
   const file = path.join(ROOT, 'handoffs', me, 'TODO.md');
@@ -282,7 +283,7 @@ function overview() {
     for (const b of p.branches) console.log(`  브랜치 ${b}`);
     console.log(`  미완 작업 ${p.open.length}건${p.open.length ? ` — ${p.open.slice(0, 3).map((t) => `${t.name}(${t.left.length})`).join(' · ')}${p.open.length > 3 ? ' …' : ''}` : ''}`);
     const takenN = p.todo.length - p.todoOpen.length;
-    console.log(`  TODO ${p.todoOpen.length}건${takenN ? ` (인수됨 ${takenN}건)` : ''}${p.todoOpen.length ? ` — ${p.todoOpen.slice(0, 3).map((t) => t.replace(TAKE_RE, '').split(': ')[0].replace(/\*\*/g, '')).join(' · ')}${p.todoOpen.length > 3 ? ' …' : ''}` : ''}`);
+    if (p.id === me || p.todo.length) console.log(`  TODO ${p.todoOpen.length}건${takenN ? ` (인수됨 ${takenN}건)` : ''}${p.todoOpen.length ? ` — ${p.todoOpen.slice(0, 3).map((t) => t.replace(TAKE_RE, '').split(': ')[0].replace(/\*\*/g, '')).join(' · ')}${p.todoOpen.length > 3 ? ' …' : ''}` : ''}`);
     console.log('');
   }
   console.log('자세히: --id <id> · 인수: --take <id> --items <번호,…|all>');

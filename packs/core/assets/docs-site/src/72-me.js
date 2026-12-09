@@ -1,4 +1,4 @@
-/* 「나」 공간 (머리 줄 이름 단추): 프로필 · 내 일 · 나를 부른 의견 · 내가 쓴 의견 · 즐겨찾기 · 최근 본 · 저장한 보기 · 내 메모 · 알림 · 보기 설정.
+/* 「나」 공간 (머리 줄 이름 단추): 프로필 · TODO · 요청작업(76-records.js) · 나를 부른 의견 · 내가 쓴 의견 · 즐겨찾기 · 최근 본 · 저장한 보기 · 내 메모 · 알림 · 보기 설정.
    개인 것은 이 브라우저에만 있다 (DS.my). 보는 사람 아이디는 로컬 서버면 이 PC 의 아이디, 정적 사이트면 여기서 고른다 */
 (function () {
   "use strict";
@@ -11,7 +11,7 @@
     if (DS.conn.mode === "local" && DS.conn.who && DS.conn.who.me) return html`<p class="muted-s">이 PC 의 kedovi 아이디 <b>${DS.conn.who.me.id}</b> 로 봅니다</p>`;
     return html`<label class="who-pick">보는 사람<select class="tin" value=${me} onChange=${function (e) { DS.my.set("me", e.currentTarget.value); }}>
       <option value="">고르기</option>${members.map(function (m) { return html`<option key=${m.id} value=${m.id}>${m.id}${m.name ? " · " + m.name : ""}</option>`; })}
-    </select><span class="muted-s">이 브라우저에만 저장. 내 일 · 나를 부른 의견을 모을 때 씁니다</span></label>`;
+    </select><span class="muted-s">이 브라우저에만 저장. TODO · 나를 부른 의견을 모을 때 씁니다</span></label>`;
   }
 
   var myComments = function (db, me) {
@@ -32,7 +32,7 @@
       <div class="prof"><${DS.Avatar} id=${me || "?"} lg=${true} /><div><h1>${me || "보는 사람을 고르세요"}</h1><div class="muted-s">${[m.name, m.role, (m.repos || []).length ? "담당 repo " + m.repos.join(" · ") : ""].filter(Boolean).join(" · ")}</div></div></div>
       <${WhoPicker} db=${db} />
       <div class="stats">
-        ${stat("내 일", U("_/me/work.html"), DS.myWork(db, me).length, "작업 · 이슈 · 언급")}
+        ${stat("TODO", U("_/me/work.html"), DS.myWork(db, me).length, "작업 · 이슈 · 언급")}
         ${stat("나를 부른 의견", U("_/me/mentions.html"), ms.length, "안 읽음 " + ms.filter(function (x) { return !read[x.key]; }).length)}
         ${stat("내가 쓴 의견", U("_/me/comments.html"), me ? myComments(db, me).length : 0, "문서 의견")}
         ${stat("즐겨찾기", U("_/me/saved.html"), DS.my.get("star", []).length, "최근 본 " + DS.my.get("recent", []).length)}
@@ -45,7 +45,7 @@
     var db = props.db, me = DS.meId();
     DS.useMy("read", {});
     var list = DS.myWork(db, me);
-    return html`<div class="view"><${Head} title="내 일" sub=${me ? me + " 에게 맡겨진 작업 · 이슈 · 아직 안 읽은 언급" : ""} />
+    return html`<div class="view"><${Head} title="TODO" sub=${me ? me + " 에게 맡겨진 작업 · 이슈 · 아직 안 읽은 언급" : ""} />
       ${!me ? html`<${WhoPicker} db=${db} />` : null}
       ${list.length ? html`<${Tbl} head=${["종류", "무엇", "때 · 상태", ""]}>${list.map(function (w, i) { return html`<tr key=${i}><td><span class="kind">${w.k}</span></td><td>${w.t}</td><td>${w.m}</td><td class="go-td"><${DS.Go} href=${w.href} ext=${w.ext} onClick=${w.key ? function () { var r = Object.assign({}, DS.my.get("read", {})); r[w.key] = 1; DS.my.set("read", r); } : undefined} /></td></tr>`; })}<//>` : html`<${Empty}>${me ? "맡은 일이 없습니다" : "보는 사람을 고르면 내 일이 모입니다"}<//>`}
     </div>`;

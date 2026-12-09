@@ -14,7 +14,7 @@ const path = require('path');
 const { readInput, block, run, root, safeId, dropStamp } = require('../lib/hook');
 const { stateDir, load } = require('../lib/workspace');
 
-const LINK = /자세히\s*[::]\s*\S+/;
+const LINK = /자세히\s*[::]\s*\S+|(?:요청\s*작업|요청작업|요청 장부)\s*[::]\s*\S*https?:\/\/\S+\/_\/requests\.html/; // 요청 표가 길어 요청 장부 화면 링크로 바꾼 답도 통과
 const WANTS_LONG = /자세히|전부|전체|길게|상세|모두 보여|다 보여|full|detail/i;
 // 정기 진행 현황 머리 (# · ** · 이모지 뒤도)
 const PROGRESS = /^[#>*\s]*(?:[^\s\w가-힣]+\s*)?(?:정기\s*)?진행\s*(?:현황|상황)/;
@@ -47,7 +47,7 @@ if (require.main === module) run(() => {
   const tableRows = progress ? 0 : lines.filter((l) => /^\s*\|/.test(l) && !/^\s*\|[\s:|-]+\|\s*$/.test(l)).length;
   if (lines.length <= max && tableRows <= 12) return;
   fs.writeFileSync(mark, 'warned');
-  block(`답이 깁니다 (${lines.length}줄${tableRows > 12 ? ` · 표 ${tableRows}줄` : ''}, 기준 ${max}줄). 앞 답은 이미 화면에 나갔으니 다시 쓰지 않습니다. kedovi report new "<제목>"(안 되면 node packs/core/bin/report.js new "<제목>")이 준 파일에 자세한 내용(바뀐 파일 · 검증 표 · 근거 · 남은 것)을 옮기고, 채팅에는 「자세히: <링크>」 한 줄만 씁니다 (결론 · 오류 · 사용자가 정할 것은 앞 답에 이미 있으면 되풀이하지 않습니다). 다음 답부터는 처음부터 결론 1줄 + 핵심 3~5줄 + 링크로. 끄기: kedovi team-mode enforce long off`, { redo: true });
+  block(`답이 깁니다 (${lines.length}줄${tableRows > 12 ? ` · 표 ${tableRows}줄` : ''}, 기준 ${max}줄). 앞 답은 이미 화면에 나갔으니 다시 쓰지 않습니다. kedovi report new "<제목>"(안 되면 node packs/core/bin/report.js new "<제목>")이 준 파일에 자세한 내용(바뀐 파일 · 검증 표 · 근거 · 남은 것)을 옮기고, 채팅에는 「자세히: <링크>」 한 줄만 씁니다. 긴 것이 요청 표뿐이면 보고를 만들지 말고 「요청작업: <kedovi requests link 가 준 주소>」 한 줄만 씁니다 (결론 · 오류 · 사용자가 정할 것은 앞 답에 이미 있으면 되풀이하지 않습니다). 다음 답부터는 처음부터 결론 1줄 + 핵심 3~5줄 + 링크로. 끄기: kedovi team-mode enforce long off`, { redo: true });
 });
 
 module.exports = { isProgress };

@@ -3,7 +3,7 @@
 /*
  * 기록 구조 (handoffs/<id>/)
  *   LATEST.md            마지막 상태 (짧게, 4KB 이내)
- *   TODO.md              사용자가 등록한 할 일 (사용자가 넣어 달라고 할 때만. 미완 업무는 topics/ 의 완료 조건이 정본)
+ *   TODO.md              사용자가 등록한 할 일 (개인 것: 이 PC 에만, 커밋 안 함. 사용자가 넣어 달라고 할 때만. 미완 업무는 topics/ 의 완료 조건이 정본)
  *   YYYY-Www.md          주간 기록 — 날짜마다 몇 줄 + 작업별 기록 링크 (하루 3KB 이내)
  *   topics/<작업>.md     작업별 기록 — 한 작업(티켓 · 요구사항 ID · 기능·화면)의 결정 · 원인 · 상태를 이어 쓴다. 미완 업무의 정본(상태: 진행 중 + 완료 조건 [ ])
  *   INDEX.md             작업 색인 (이 도구가 만든다, 손으로 고치지 않는다)
@@ -106,9 +106,19 @@ function daySection(text, date) {
   return j < 0 ? text.slice(i) : text.slice(i, j);
 }
 
+/** 개인 할 일(TODO.md)은 커밋하지 않는다 (gitignore). 옛 워크스페이스에서 커밋돼 있던 내 것은 추적만 푼다 (파일은 그대로) */
+function untrackPersonal() {
+  try {
+    const rel = `handoffs/${ID}/TODO.md`;
+    if (git(ROOT, ['ls-files', '--error-unmatch', rel]) === null) return;
+    if (git(ROOT, ['rm', '--cached', '-q', '--', rel]) !== null) console.log(`· ${rel}: 개인 할 일이라 커밋에서 뺐습니다 (파일은 이 PC 에 그대로). 이번 핸드오프 커밋에 「삭제」 로 함께 올라갑니다`);
+  } catch { /* git 없음 */ }
+}
+
 function cmdCheck() {
   needId();
   const d = dirOf(ID);
+  untrackPersonal();
   const out = [];
   const bad = (m) => out.push(['✖', m]);
   const warn = (m) => out.push(['⚠', m]);

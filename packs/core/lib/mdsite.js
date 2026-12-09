@@ -614,7 +614,7 @@ function commonWords(titles) {
  * 프로젝트 사이트(docs-site.json "project": true)의 가상 화면: 문서가 아니라 빌드 DB(assets/site-db.json)로 앱이 그리는 쪽.
  * 쪽 파일은 빈 틀(쪽 정보 view)만 만들고 주소 뒤 ?id= 로 대상을 고른다 (_/table.html?id=orders). tab = 상단 탭(docs-site.json 묶음 이름),
  * at: 'head' = 탭 메뉴 맨 위, sec = 메뉴 안 소제목, hidden = 메뉴에 안 보이는 하위 화면(탭 표시용). tab '나' 는 상단 탭이 아니라 머리 줄 이름 단추.
- * local = 이 PC 서버(kedovi docs serve)가 그 자료를 줄 때만 메뉴에 보인다 (traces = 실행 흐름 기록, trace 팩. Pages 에는 자료가 없어 안 보인다)
+ * local = 이 PC 서버(kedovi docs serve)가 그 자료를 줄 때만 메뉴에 보인다 (traces = 실행 흐름 기록, trace 팩 · records = 보고 · 요청 장부 · 핸드오프, lib/sitelocal.js. Pages 에는 자료가 없어 안 보인다)
  */
 const VIRTUAL = [
   { view: 'dashboard', page: 'index.html', t: '대시보드', tab: '개요', at: 'head' },
@@ -645,8 +645,11 @@ const VIRTUAL = [
   { view: 'board', page: '_/board.html', t: '게시판', tab: '자료실', at: 'head' },
   { view: 'post', page: '_/board/post.html', t: '게시판 글', tab: '자료실', hidden: true },
   { view: 'write', page: '_/board/new.html', t: '글쓰기', tab: '자료실', hidden: true },
+  { view: 'reports', page: '_/reports.html', t: '보고', tab: '기록', local: 'records' },
+  { view: 'handoffs', page: '_/handoffs.html', t: '로드맵 · 핸드오프', tab: '기록', local: 'records' },
   { view: 'me', page: '_/me.html', t: '프로필', tab: '나' },
-  { view: 'me-work', page: '_/me/work.html', t: '내 일', tab: '나' },
+  { view: 'me-work', page: '_/me/work.html', t: 'TODO', tab: '나' },
+  { view: 'requests', page: '_/requests.html', t: '요청작업', tab: '나', local: 'records' },
   { view: 'me-mentions', page: '_/me/mentions.html', t: '나를 부른 의견', tab: '나' },
   { view: 'me-comments', page: '_/me/comments.html', t: '내가 쓴 의견', tab: '나' },
   { view: 'me-saved', page: '_/me/saved.html', t: '즐겨찾기 · 최근 본', tab: '나', sec: '모아 둔 것' },
@@ -654,7 +657,7 @@ const VIRTUAL = [
   { view: 'me-memos', page: '_/me/memos.html', t: '내 메모', tab: '나', sec: '모아 둔 것' },
   { view: 'me-settings', page: '_/me/settings.html', t: '알림 · 보기 설정', tab: '나', sec: '설정' },
 ];
-const VTABS = ['개요', '설계', '기능', '테스트', '일정', '이슈', '자료실'];
+const VTABS = ['개요', '설계', '기능', '테스트', '일정', '이슈', '자료실', '기록']; // 기록 = 이 PC 서버 전용 화면뿐이라 공유 사이트에서는 탭이 보이지 않는다
 
 /**
  * 왼쪽 메뉴 묶음 [{ group, icon, docs }].

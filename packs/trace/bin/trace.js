@@ -157,10 +157,12 @@ function writeBundle(root, bundle, slug) {
   return file;
 }
 
-/** 기록 페이지 주소 */
+/** 기록 페이지 주소: 문서 사이트가 있으면 그 서버의 뷰어(/_trace/), 없는 옛 구조면 보고 서버(/traces/) */
 function urlOf(root, port, file) {
   const rel = path.relative(path.join(root, DIR), file).split(path.sep).join('/').replace(/\.json$/, '.html');
-  return `http://127.0.0.1:${port}/traces/${rel.split('/').map(encodeURIComponent).join('/')}`;
+  let unified = false;
+  try { unified = require('../../core/lib/reports').unified(root); } catch { /* 옛 킷 */ }
+  return `http://${unified ? 'localhost' : '127.0.0.1'}:${port}/${unified ? '_trace' : 'traces'}/${rel.split('/').map(encodeURIComponent).join('/')}`;
 }
 
 // ───────── 실행 ─────────
@@ -576,7 +578,7 @@ function main() {
     if (!items.length) { console.log('기록이 없습니다 (kedovi trace run --test <테스트> · --request "<METHOD> <주소>" · --web "<조작 단계>")'); return undefined; }
     const R = require(path.join(__dirname, '..', '..', 'core', 'lib', 'reports.js'));
     const st = R.readState(root);
-    const port = st && st.pid && R.alive(st.pid) ? st.port : null;
+    const port = R.servingPort ? R.servingPort(root) : (st && st.pid && R.alive(st.pid) ? st.port : null); // 문서 사이트 서버 하나 (옛 구조면 보고 서버)
     const FROM = { review: '리뷰', test: '테스트', manual: '직접' };
     for (const it of items) {
       const f = path.join(store.baseOf(root), it.rel);

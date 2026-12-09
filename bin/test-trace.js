@@ -159,9 +159,10 @@ const check = (name, cond, extra = '') => { ok.push([name, !!cond]); console.log
   const data = link ? await get(link.replace(/\.html$/, '.json')) : { status: 0, body: '' };
   check('페이지 · 자료 주소', page.status === 200 && /실행 흐름 기록/.test(page.body) && data.status === 200 && /"steps"/.test(data.body));
   const list = run([tool, 'list']).stdout;
-  check('목록', (list.match(/http:\/\/127\.0\.0\.1:\d+\/traces\//g) || []).length >= 1);
+  check('목록', (list.match(/http:\/\/(?:127\.0\.0\.1:\d+\/traces|localhost:\d+\/_trace)\//g) || []).length >= 1);
   check('gitignore', /\.agents\/traces\//.test(fs.readFileSync(path.join(ws, '.gitignore'), 'utf8')));
   run([path.join(ws, 'packs', 'core', 'bin', 'report.js'), 'stop']);
+  run([path.join(ws, 'packs', 'core', 'bin', 'docs-site.js'), 'serve', '--stop']);
 
   const bad = ok.filter(([, v]) => !v);
   console.log(bad.length ? `\n✖ ${bad.length}개 실패 (작업 폴더 ${tmp})` : `\n✔ 전부 통과 (${ok.length}개)`);

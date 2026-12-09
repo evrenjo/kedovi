@@ -97,7 +97,7 @@ const DEFAULT_BULLET_MAX = 150;
 
 // 이 PC 에만 있어 읽는 사람이 열 수 없는 것
 const LOCAL_RULES = [
-  ['이 PC 링크(보고 · 현황판)', /https?:\/\/(?:127\.0\.0\.1|localhost):\d+\/(?:reports|board|traces)\b/],
+  ['이 PC 링크(보고 · 현황판)', /https?:\/\/(?:127\.0\.0\.1|localhost):\d+\/(?:reports|board|traces|_trace|_\/(?:reports|handoffs|requests|debug))\b/],
   ['.agents 경로', /(?:^|[\s(`'"[])\.agents\//],
   ['임시 폴더 경로', /(?:^|[\s(`'"[])(?:\/private)?\/tmp\/|\/var\/folders\//],
   ['worktree 경로', /(?:^|[\s(`'"[/])\.(?:claude\/)?worktrees\//],

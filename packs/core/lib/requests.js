@@ -1,6 +1,6 @@
 // 요청 장부: 사용자 요청마다 번호 · 맡은 에이전트 · 상태 · 결과. 쓰는 곳: hooks/request-ledger.js (기록 · 답변 끝 표 검사) · bin/requests.js (kedovi requests)
 /*
- * 파일 = handoffs/<id>/topics/요청-목록.md (작업 기록 머리 형식. 상태: 기록 이라 진행 중 작업 · 완료 조건 점검에 잡히지 않는다)
+ * 파일 = .agents/requests/<id>.md (이 PC 에만, 커밋 안 함: 개인이 에이전트에게 한 요청이라 팀 기록이 아니다. 옛 자리 handoffs/<id>/topics/요청-목록.md 는 처음 읽을 때 옮긴다. 작업 기록 머리 형식. 상태: 기록 이라 진행 중 작업 · 완료 조건 점검에 잡히지 않는다)
  * 표 한 줄 = | 번호 | 받은 때 | 요청 | 맡은 에이전트 | 상태 | 진행 | 결과 | 원문 |. 칸 안의 | 는 ¦ 로 바꿔 적는다 (진행 · 원문 칸이 없는 옛 장부도 읽는다)
  * 요청 칸 = 정리한 제목(title. 「대상: 할 일」, 여럿이면 ① ② ③, 조건 · 결정은 괄호로 한 번). 제목이 있으면 채팅 원문(text)은 원문 칸에 남고 표에는 제목만 보인다.
  *   제목이 없는 행(후보 · 물음 · 옛 장부)은 요청 칸이 원문이고 원문 칸은 빈다. 같은 말 판정 · 이어 붙인 말 「(+ …)」 은 원문에만 쌓인다
@@ -31,6 +31,8 @@ const TABLE_HEAD = '| 번호 | 요청 | 맡은 에이전트 | 상태 | 진행 | 
 /** 답변 끝 표가 있나 (머리 줄 모양) */
 // 표가 있는가: 마크다운 머리(| 번호 | 요청 | … 상태 … |) 또는 고정폭 머리(번호 상태 맡은 요청 [진행] 결과) 바로 아래 ─ 줄
 const TABLE_RE = /^\s*\|\s*번호\s*\|\s*요청\s*\|[^\n]*상태[^\n]*\|\s*$|^\s*번호\s+상태\s+맡은\s+요청\s+(?:진행\s+)?결과\s*\n\s*─+/m;
+/** 표 대신 「요청작업」 화면 링크 한 줄 (kedovi requests link 의 주소) */
+const LINK_RE = /(?:요청\s*작업|내 요청 작업|요청 장부)\s*[::]\s*\S*https?:\/\/(?:localhost|127\.0\.0\.1):\d+\/_\/requests\.html/;
 const FORMATS = ['codeblock', 'markdown'];
 /** 표 모양: 이 PC(.agents/local.json agents.requestsFormat) → 팀(workspace.json) → codeblock. 리모트 컨트롤(폰)이 마크다운 표를 행마다 카드로 펼치는 것을 피한다 */
 /**
@@ -162,7 +164,17 @@ const stamp = (d = new Date()) => `${two(d.getMonth() + 1)}-${two(d.getDate())} 
 const today = (d = new Date()) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 const cell = (s) => String(s == null ? '' : s).replace(/\r?\n+/g, ' ').replace(/\|/g, '¦').trim();
 
-function fileOf(root, id) { return path.join(root, 'handoffs', id, 'topics', `${NAME}.md`); }
+const REL = (id) => `.agents/requests/${id}.md`;
+const OLD_REL = (id) => `handoffs/${id}/topics/${NAME}.md`;
+/** 장부 파일. 옛 자리(커밋되던 topics/요청-목록.md)에만 있으면 이 PC 전용 자리로 옮긴다 (git 에는 지움으로 잡힌다) */
+function fileOf(root, id) {
+  const f = path.join(root, REL(id));
+  if (!fs.existsSync(f)) {
+    const old = path.join(root, OLD_REL(id));
+    try { if (fs.existsSync(old)) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.renameSync(old, f); } } catch { /* 못 옮기면 새 자리에 새로 */ }
+  }
+  return f;
+}
 
 /** 요청 원문 → 장부에 적을 요약 (태그 · 공백 정리, 앞 80자, 비밀값 모양이면 가림) */
 function summarize(text) {
@@ -440,4 +452,4 @@ function table(rows, max = 12, format = 'codeblock', opts = {}) {
     ...(cands ? [`| … | 업무로 정하지 않은 후보 ${cands}건 (kedovi requests list) | | | | |`] : [])].join('\n');
 }
 
-module.exports = { label, cleanTitle, wrapItems, TITLE_MAX, FILE_HEAD, MODES, modeOf, EXPLICIT_RE, TOPIC_RE, CAND, isCand, merge, ASK, SYSTEM_RE, DUP_MS, seenRecently, isAsk, isWork, closeAsks, recentAsk, NAME, STATUSES, CLOSED, HEAD, TABLE_HEAD, TABLE_RE, FORMATS, formatOf, cols, fit, wrap, withPct, unitPct, unitOf, unitsOf, fileOf, summarize, kindOf, read, write, isOpen, add, attach, record, set, table };
+module.exports = { REL, OLD_REL, LINK_RE, label, cleanTitle, wrapItems, TITLE_MAX, FILE_HEAD, MODES, modeOf, EXPLICIT_RE, TOPIC_RE, CAND, isCand, merge, ASK, SYSTEM_RE, DUP_MS, seenRecently, isAsk, isWork, closeAsks, recentAsk, NAME, STATUSES, CLOSED, HEAD, TABLE_HEAD, TABLE_RE, FORMATS, formatOf, cols, fit, wrap, withPct, unitPct, unitOf, unitsOf, fileOf, summarize, kindOf, read, write, isOpen, add, attach, record, set, table };

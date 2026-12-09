@@ -51,7 +51,7 @@
  *   kedovi team watch [--rw] [--print]   팀원 tmux 창 보기 (Claude Code agent teams): 지금 팀의 소켓(claude-swarm-<번호>, 세션마다 바뀜)을 찾아 읽기 전용으로 붙는다
  *   kedovi cases [check|md|list|new] [--all] [--strict]   시험 케이스 대조: 대상(기능 · API · 화면) → 케이스 → 자동 시험을 두 방향으로 보고 판정(통과 · 실패 · 미실행 · 해당 없음)을 센다. 케이스 없는 대상 · 필수 관점 구멍 · 시험과 잇지 못한 케이스. md = 추적표
  *   kedovi trace run --test <테스트> · run --request "<METHOD> <localhost 주소>" [--data …] · run --web "<조작 단계>" | --web --manual · list · open [파일]   실행 흐름 디버깅 (trace 팩, Java · Python · 웹 화면 · Node): 테스트 한 건 · 로컬 서버 요청 한 번 · 화면 조작을 줄마다 값 · SQL · 요청과 함께 기록해 이 PC 웹 페이지(왼쪽 함수 단계 · 오른쪽 코드와 줄별 값 · 아래 데이터 상세)로
- *   kedovi report new "<제목>" · link <파일> · list · open [파일] · serve · stop   보고 페이지: 채팅은 결론 · 핵심만, 자세한 보고는 이 PC 의 웹 페이지(현황판 틀, http://127.0.0.1)로. new 가 파일과 링크를 준다
+ *   kedovi report new "<제목>" · link <파일> · list · check · open [파일] · serve · stop   보고 페이지: 채팅은 결론 · 핵심만, 자세한 보고는 문서 사이트의 「기록 › 보고」 화면(이 PC 에서만, 서버는 문서 사이트 서버 하나)으로. new 가 파일과 링크를 준다. 틀만 만들고 채우지 않은 보고는 목록에 「작성 중」 (check 가 알린다)
  *   kedovi suggest [list] · set <id> yes|no [--all] · reset [<id>] · off|on [--all]   기능 추천: 대화 주제 · 상태에 맞는 킷 기능을 에이전트가 가끔 답 끝에 한 줄로 묻는다. 정한 것(씀 · 안 씀)은 다시 묻지 않는다 (--all = 이 PC 의 모든 프로젝트)
  *   kedovi tips   출력이 많아 읽기 힘들 때 쓰는 Claude Code 화면 기능 (/tui fullscreen · /focus · Ctrl+O). kedovi start 가 이 PC 에서 처음 한 번 보여 준다
  *   kedovi agents watch [--once] [--all] [--json] [--tmux]   에이전트 진행 보기 (Claude Code): 메인이 부른 작업 리더 · 역할 에이전트 · 그 아래 팀원이 지금 무엇을 하는지 나무 모양으로 (이름 없는 서브에이전트도). 읽기만
@@ -65,7 +65,7 @@
  *   kedovi docs serve [repo|폴더] [--port 8000] [--open] · serve --stop   문서 사이트를 이 PC 에서 웹 주소(http://localhost)로 보기 (전체 인쇄 · 새로고침 없는 이동까지. Ctrl+C 로 끝, 뒤에서 띄운 서버는 --stop)
  *   kedovi delegate list · status [<id>] · watch [<id>]   다른 도구에 맡긴 작업(위임: Claude Code ↔ Codex 리뷰 등): 목록 · 지금 진행 현황 · 상대 에이전트가 읽고 실행하는 것을 줄마다 보기 (id 를 빼면 마지막 실행 중 작업)
  *   kedovi debate list · watch [<id>] [--once] · status [<id>] · models [--task code|design|docs]   토론 모드(여러 모델이 따로 보고 서로 반박): 목록 · 모델별 주장 · 판정을 실시간으로 보기(--once = 지금까지만, 채팅용) · 지금 회차와 모델별 상태 · 이 PC 에서 쓸 수 있는 모델과 패널 예시. 시작은 채팅에서 "토론해줘" (debate 스킬)
- *   kedovi board [--no-open] [--no-fetch]   워크스페이스 현황판: 로드맵 · 팀원별 마지막 핸드오프 · 미완 작업 · 공지 + 기록 쪽 (.agents/board/, 이 PC 만 · 보기 전용)
+ *   kedovi board [--no-open] [--no-fetch]   기록 보기: 문서 사이트의 「기록」 탭(보고 · 로드맵 · 핸드오프, 이 PC 에서만)을 연다. 문서 사이트 원본(docs-site/)이 없는 옛 구조에서는 현황판을 .agents/board/ 에 만든다
  *   kedovi screens check [repo|폴더]   화면설계서 검사: 근거 ID 가 색인에 있는지 · 화면 ID 중복 · 기능 ID 누락 (screens 팩)
  *   kedovi screens compare <화면 ID> [--proto 파일|주소] [--impl 주소|/경로] [--widths 1280,390] [--storage 상태.json] [--mock 픽스처.json|.har] [--find]   프로토타입과 구현 화면을 같은 폭(PC · 폰)으로 찍어 나란히 보는 compare.html (screens 팩, Playwright). 구현 주소는 @spec 줄의 @route
  *   kedovi screens inventory <화면 ID> [--proto 파일|주소] [--force]   화면 정본 판정(프로토타입 · 화면설계서 · 둘 다 · 없음) + 정본 요소 체크리스트 handoffs/<나>/screens/<화면 ID>.md (영역 · 요소 · 상태 · 데이터 원천 · 판정, screens 팩)
@@ -107,7 +107,7 @@
  *   kedovi usage [--json] · continue [<%>]   주간 사용량 속도 · 오늘 몫(남은 한도를 초기화까지 고르게): 사용률 · 단계 · 줄어든 상한. continue = 오늘 몫을 더 허용 (Pro · Max · Ultra 공통)
  *   kedovi team-mode enforce pace off|warn|block [--team]   주간 사용량 속도 조절 (Claude Code): 빠르면 상한을 줄이고 절약 단계에서 implementer-deep 밖의 Opus 호출을 Sonnet 으로 바꿔 띄운다 (기본 막기, warn 이면 알림만)
  *   kedovi team-mode enforce hold off|block [--team]   작업 리더 붙잡기 (Claude Code): 리더가 자기 팀원이 도는 채 끝내려 하면 한 번 되돌린다 (기본 막기)
- *   kedovi requests [list [--all] [--json] · set <번호> [--status 후보|접수|진행|완료|보류|취소|물음|답함] [--title "제목"] [--agent 이름] [--progress 0~100] [--result "결과"] · merge <후보> <업무> [--title "새 제목"] · table · add "<제목>" · mode [auto|explicit|ask] [--team]]   요청 장부 (기록 방식 mode: 저절로 · 「요청작업으로 남겨줘」 라고 할 때만, 안 정하면 세션마다 한 번 물음): 사용자 요청마다 번호 · 맡은 에이전트 · 상태 · 진행(%) · 결과 (요청 시작 훅이 후보로 적고 에이전트가 맥락으로 업무 · 합침 · 업무 아님을 정함, handoffs/<id>/topics/요청-목록.md. 알림 · 에이전트 메시지는 빼고 질문은 물음으로). 표의 요청 칸은 채팅 원문 대신 정리한 제목(--title: 「대상: 할 일」 · 여럿이면 ① ② ③ · 조건은 괄호), 원문은 장부의 원문 칸에. 열린 업무가 있으면 답변 끝에 표
+ *   kedovi requests [list [--all] [--json] · set <번호> [--status 후보|접수|진행|완료|보류|취소|물음|답함] [--title "제목"] [--agent 이름] [--progress 0~100] [--result "결과"] · merge <후보> <업무> [--title "새 제목"] · table · link · add "<제목>" · mode [auto|explicit|ask] [--team]]   요청 장부 (기록 방식 mode: 저절로 · 「요청작업으로 남겨줘」 라고 할 때만, 안 정하면 세션마다 한 번 물음): 사용자 요청마다 번호 · 맡은 에이전트 · 상태 · 진행(%) · 결과 (요청 시작 훅이 후보로 적고 에이전트가 맥락으로 업무 · 합침 · 업무 아님을 정함, handoffs/<id>/topics/요청-목록.md. 알림 · 에이전트 메시지는 빼고 질문은 물음으로). 표의 요청 칸은 채팅 원문 대신 정리한 제목(--title: 「대상: 할 일」 · 여럿이면 ① ② ③ · 조건은 괄호), 원문은 장부의 원문 칸에. 열린 업무가 있으면 답변 끝에 표 (길면 표 대신 link 가 주는 「요청작업」 화면 주소 한 줄)
  *   kedovi team-mode enforce library off|warn [--team]   조사 전 모은 자료: 웹 검색 · 주소 읽기 · 조사 요청 때 ai-docs · 자료실에서 맞는 자료를 먼저 알린다 (기본 알림)
  *   kedovi team-mode enforce req off|warn|block [--team]   요청 장부 (Claude Code): 요청 기록 + 열린 요청이 있는데 답변 끝에 요청 표가 없으면 한 번 되돌린다 (기본 막기, warn 은 기록만)
  *   kedovi team-mode enforce title off|block [--team]   요청 제목 (Claude Code): 이번 차례에 업무로 정한 요청에 정리한 제목(kedovi requests set <번호> --title)이 없으면 한 번 되돌린다 (기본 막기, 요청 장부가 막기일 때만)
@@ -1434,8 +1434,8 @@ async function cmdInit(argv) {
   // 리더의 합류 기록 — 첫 커밋에 함께 올라가 팀 현황에 보인다 (팀원은 install 때 묻는다)
   const leadId = memberId(dir);
   if (leadId) {
-    const f = path.join(dir, 'handoffs', leadId, 'TODO.md');
-    if (!fs.existsSync(f)) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, `# TODO (${leadId})\n`); }
+    const f = path.join(dir, 'handoffs', leadId, '.account'); // TODO.md 는 개인 할 일이라 커밋하지 않는다 (gitignore). 합류 기록은 .account
+    if (!fs.existsSync(f)) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, `${leadId}\n`); }
     // 만든 사람이 팀장 — 팀원 설정 수정을 막을 때(kedovi team edit deny) 이 사람만 설정을 바꾼다
     const wsFile = path.join(dir, 'workspace.json');
     const raw = JSON.parse(read(wsFile));
@@ -1866,7 +1866,7 @@ function cmdTeamPeople(root, [sub, ...args]) {
   return save(sub === 'repos' ? `${m.nickname || user} 담당: ${(m.repos || []).join(', ') || '없음'}` : `팀원: ${m.nickname || user}${m.repos ? ` · 담당 ${m.repos.join(', ')}` : ''}`);
 }
 
-/** 합류 기록 — install 때 묻고, 예면 handoffs/<id>/TODO.md 를 만들어 워크스페이스 repo 에 push. 팀 현황에 바로 보인다 */
+/** 합류 기록 — install 때 묻고, 예면 handoffs/<id>/.account(저장소 계정, 없으면 git 이름)를 만들어 워크스페이스 repo 에 push. 팀 현황에 바로 보인다 */
 async function joinTeam(root) {
   const me = memberId(root);
   if (!me) { p.log.warn('워크스페이스의 git user.name 이 없어 팀 합류 기록을 남기지 못했습니다. git config user.name <id> 후 kedovi install'); return; }
@@ -1876,7 +1876,7 @@ async function joinTeam(root) {
   if ((team.members || []).length && !team.members.some((x) => sameUser(x, me) || (meAcct && sameUser(x, meAcct))) && ![...(team.leads || []), ...(team.admins || [])].some((x) => sameUser(x, me) || (meAcct && sameUser(x, meAcct)))) {
     p.log.warn(`${me} 은(는) 팀 명단에 없습니다. 리더에게 명단 추가(kedovi team add ${me})를 요청하세요${team.restrict ? ' (명단 제한이 켜져 있어 그 전에는 kedovi start 가 멈춥니다)' : ''}`);
   }
-  const rel = `handoffs/${me}/TODO.md`;
+  const rel = `handoffs/${me}/.account`;
   git('fetch', '-q');
   const up = git('rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}').stdout.trim();
   const listed = up ? git('-c', 'core.quotepath=false', 'ls-tree', '-r', '--name-only', up, '--', `handoffs/${me}/`).stdout.trim() : '';
@@ -1886,12 +1886,10 @@ async function joinTeam(root) {
   if (yes === BACK || clack().isCancel(yes) || !yes) { p.log.info('합류 기록을 올리지 않았습니다. 첫 핸드오프를 push 하면 팀 현황에 보입니다'); return; }
   const file = path.join(root, rel);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  if (!fs.existsSync(file)) fs.writeFileSync(file, `# TODO (${me})\n`);
-  // 저장소 계정도 함께 (팀 현황이 git user.name 폴더 ↔ 명단 username 을 잇는다)
+  // 저장소 계정을 적는다 (팀 현황이 git user.name 폴더 ↔ 명단 username 을 잇는다). 개인 할 일 TODO.md 는 커밋하지 않는다
   const acct = (readLocal(root).me || {}).username;
-  const accRel = `handoffs/${me}/.account`;
-  if (acct) fs.writeFileSync(path.join(root, accRel), `${acct}\n`);
-  const paths = acct ? [rel, accRel] : [rel];
+  fs.writeFileSync(file, `${acct || me}\n`);
+  const paths = [rel];
   const steps = [['add', '--', ...paths], ['commit', '-q', '-m', `docs: ${me} 팀 합류`, '--', ...paths], ['pull', '-q', '--rebase', '--autostash'], ['push', '-q']];
   for (const st of steps) {
     const r = git(...st);

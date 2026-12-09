@@ -7,7 +7,7 @@
  *   수준 block(기본): 킷 역할 에이전트(.claude/agents/<역할>.md 가 있는 것)면 한 번 되돌려 「결론 · 핵심 3~5줄 · 자세히: <링크>」 로 다시 끝내게 한다
  *     (받는 쪽 맥락이 줄고, 필요하면 받는 쪽이 그 파일을 읽는다). 조사 · 계획 같은 다른 에이전트는 보관만 (결과 자체가 받는 쪽에 필요하다)
  *   warn: 보관만 · off: 하지 않는다. 수준 agents.enforce.agentReport
- * 보고는 이 PC 에만 (.agents/reports/, gitignore). 현황판 「보고 (이 PC)」 에 모인다
+ * 보고는 이 PC 에만 (.agents/reports/, gitignore). 문서 사이트의 「기록 › 보고」 에 모인다
  */
 'use strict';
 const fs = require('fs');

@@ -8,9 +8,10 @@
  *     진행은 진행판(kedovi team board)에 맡은 에이전트와 같은 이름 · 「#번호」 로 시작하는 단위가 있으면 저절로 계산된다
  *   merge <후보 번호> <업무 번호> [--title "새 제목"]                                  후보를 열린 업무에 붙인다 (같은 일을 다시 말함 · 이어서 하라는 말). --title = 업무 제목을 고친다 (할 일 번호를 더하거나 조건을 고침)
  *   table                                                                              열린 요청 표 (답변 끝에 붙이는 모양)
+ *   link                                                                               요청작업 화면 주소 (문서 사이트의 「나 › 요청작업」, 이 PC 에서만 · 본인 요청만). 표가 길면 표 대신 「요청작업: <주소>」 한 줄
  *   add "<제목>" [--agent 이름]                                                        손으로 한 줄 더하기 (훅이 못 본 요청 · 「요청작업으로 남겨줘」). 적은 글이 그대로 제목이다
  *   mode [auto|explicit|ask] [--team]                                                  기록 방식: auto = 업무로 보이는 말을 저절로 · explicit = 「요청작업으로 남겨줘」 · 「토픽으로 관리해」 라고 말할 때만 · ask = 안 정함(세션마다 한 번 물음)
- * 장부 = handoffs/<id>/topics/요청-목록.md. 요청 시작 훅(hooks/request-ledger.js)이 자동으로 적고, 열린 요청이 있으면 답변 끝 표를 검사한다
+ * 장부 = .agents/requests/<id>.md. 요청 시작 훅(hooks/request-ledger.js)이 자동으로 적고, 열린 요청이 있으면 답변 끝 표를 검사한다
  */
 'use strict';
 const path = require('path');
@@ -75,6 +76,14 @@ function cmdMerge() {
   return 0;
 }
 
+function cmdLink() {
+  const R = require('../lib/reports');
+  if (!R.unified(ROOT)) die('문서 사이트 원본(docs-site/)이 없는 워크스페이스입니다. 표는 kedovi requests table 로 붙입니다');
+  const SL = require('../lib/sitelocal');
+  console.log(`http://localhost:${R.ensureServer(ROOT)}/${SL.VIEW.requests}`);
+  return 0;
+}
+
 function cmdAdd() {
   const text = argv.slice(1).filter((a, i, all) => !a.startsWith('--') && !(all[i - 1] || '').startsWith('--')).join(' ');
   if (!text.trim()) die('제목이 필요합니다: kedovi requests add "<대상: 할 일>"');
@@ -108,8 +117,9 @@ if (require.main === module) {
   if (c === 'set') process.exit(cmdSet());
   if (c === 'merge') process.exit(cmdMerge());
   if (c === 'table') process.exit(cmdTable());
+  if (c === 'link') process.exit(cmdLink());
   if (c === 'add') process.exit(cmdAdd());
   if (c === 'mode') process.exit(cmdMode());
-  console.log(require('fs').readFileSync(__filename, 'utf8').split('\n').slice(3, 14).map((l) => l.replace(/^ \* ?/, '')).join('\n'));
+  console.log(require('fs').readFileSync(__filename, 'utf8').split('\n').slice(3, 15).map((l) => l.replace(/^ \* ?/, '')).join('\n'));
   process.exit(2);
 }

@@ -1,4 +1,6 @@
 // 보고 페이지 공용: 보고 파일 위치 · 이 PC 웹 서버 주소 · 서버 띄우기 (bin/report.js · hooks/agent-report.js 가 쓴다)
+// 서버는 문서 사이트 서버 하나다 (kedovi docs serve, lib/site.js): 보고는 그 사이트의 「기록」 탭에서 본다 (lib/sitelocal.js).
+// 워크스페이스에 문서 사이트 원본(docs-site/)이 없는 옛 구조에서만 보고 서버(bin/report.js serve)를 따로 띄운다
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -18,16 +20,33 @@ function basePort(root) {
   return 8700 + (h % 200);
 }
 
-/** 보고 파일 → 페이지 주소 */
+/** 문서 사이트가 있는 워크스페이스인가 (있으면 보고는 그 사이트에서 본다) */
+function unified(root) {
+  try { return require('./site').siteInfo(root).layout === 'workspace'; } catch { return false; }
+}
+
+/** 보고 파일 → 페이지 주소 (사이트 서버가 「기록 › 보고」 화면으로 넘긴다) */
 function urlOf(root, port, file) {
   const rel = path.relative(path.join(root, DIR), path.resolve(root, file)).split(path.sep).join('/').replace(/\.md$/, '.html');
-  return `http://127.0.0.1:${port}/reports/${rel.split('/').map(encodeURIComponent).join('/')}`;
+  return `http://${unified(root) ? 'localhost' : '127.0.0.1'}:${port}/reports/${rel.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+/** 지금 떠 있는 서버의 포트 (없으면 null) */
+function servingPort(root) {
+  if (unified(root)) { try { const s = require('./site').serving(root); return s ? s.port : null; } catch { return null; } }
+  const st = readState(root);
+  return st && st.pid && alive(st.pid) ? st.port : null;
 }
 
 /**
  * 뒤에서 도는 서버 (없으면 띄운다) → 포트. wait=false 면 기다리지 않고 기본 포트를 준다 (훅: 시간 제한이 짧다)
  */
 function ensureServer(root, { wait = true } = {}) {
+  if (unified(root)) {
+    const S = require('./site');
+    const r = S.ensureServer(root, { wait, build: wait ? true : 'background' });
+    return r ? r.port : S.basePort(root);
+  }
   const st = readState(root);
   if (st && st.pid && alive(st.pid)) return st.port;
   const child = spawn(process.execPath, [path.join(__dirname, '..', 'bin', 'report.js'), 'serve', '--quiet'], { cwd: root, detached: true, stdio: 'ignore' });
@@ -56,4 +75,4 @@ function newFile(root, suffix = '') {
   return { file, day, time: `${pad(d.getHours())}:${pad(d.getMinutes())}` };
 }
 
-module.exports = { DIR, pad, stateFile, readState, alive, basePort, urlOf, ensureServer, newFile };
+module.exports = { unified, servingPort, DIR, pad, stateFile, readState, alive, basePort, urlOf, ensureServer, newFile };

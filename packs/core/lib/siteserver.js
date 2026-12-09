@@ -1,4 +1,5 @@
 // kedovi docs serve 의 쓰기 길 (이 PC 의 사이트 서버만): GET /_api/whoami · POST /_api/comment · /_api/board · /_api/issue · 실행 흐름 기록 GET /_api/traces · POST /_api/traces/pin · GET /_trace/….
+// 「기록」 탭 (이 PC 전용, lib/sitelocal.js): GET /_api/local/list?kind=reports|handoffs · /_api/local/doc?kind=…&f=<경로> · /_api/local/requests. 옛 보고 서버 주소(/reports/… · /handoffs/… · /traces/…)는 새 화면으로 넘긴다.
 // 원격이 있고 이 PC 인증이 되면 원격(GitLab · GitHub)에 만들고, 아니면 워크스페이스 파일에 쓰고 그 파일만 git 커밋한다. 쓴 뒤 사이트를 다시 만든다.
 // 지킴: 127.0.0.1 에서만 듣고(서버), Host 가 이 PC 주소여야 하고(서버), Origin 이 있으면 같은 주소여야 하며, POST 는 JSON 만 (다른 사이트의 폼 · 단순 요청 차단).
 // Node 기본 모듈만.
@@ -8,6 +9,7 @@ const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 const SD = require('./sitedb');
 const SR = require('./siteremote');
+const SL = require('./sitelocal');
 
 const MAX_BODY = 64 * 1024;
 const LIMIT = { page: 300, quote: 500, text: 10000, title: 200, body: 20000, ids: 30 };
@@ -100,16 +102,17 @@ function api(ctx) {
     let url;
     try { url = new URL(req.url, 'http://x'); } catch { return false; }
     if (url.pathname.startsWith('/_trace/')) return traceFile(ctx, req, res, url);
-    if (!url.pathname.startsWith('/_api/')) return false;
+    if (!url.pathname.startsWith('/_api/')) return legacy(ctx, req, res, url);
     const origin = req.headers.origin;
     if ((origin && !sameOrigin(origin, ctx.port())) || req.headers['sec-fetch-site'] === 'cross-site') { send(res, 403, { ok: false, error: '이 PC 의 사이트 주소에서 온 요청만 받습니다' }); return true; }
     const name = url.pathname.slice('/_api/'.length);
     if (name === 'whoami') {
       if (req.method !== 'GET') { send(res, 405, { ok: false, error: 'GET 만' }); return true; }
       const w = SR.writer(ctx.root);
-      send(res, 200, { ok: true, me: whoami(ctx.root), remote: w.remote ? { kind: w.remote.kind, web: w.remote.web } : null, canWrite: true, where: w.remote && w.token ? 'remote' : 'local', local: { traces: !!traceStore() } });
+      send(res, 200, { ok: true, me: whoami(ctx.root), remote: w.remote ? { kind: w.remote.kind, web: w.remote.web } : null, canWrite: true, where: w.remote && w.token ? 'remote' : 'local', local: { traces: !!traceStore(), records: true } });
       return true;
     }
+    if (name.startsWith('local/')) return localApi(ctx, req, res, name.slice('local/'.length), url);
     if (name === 'traces' || name === 'traces/pin') return traceApi(ctx, req, res, name);
     if (!['comment', 'board', 'issue'].includes(name)) { send(res, 404, { ok: false, error: `없는 길: ${name}` }); return true; }
     if (req.method !== 'POST') { send(res, 405, { ok: false, error: 'POST 만' }); return true; }
@@ -124,6 +127,63 @@ function api(ctx) {
     })().catch((e) => send(res, e.status || 500, { ok: false, error: e.message }));
     return true;
   };
+}
+
+// ───────── 기록 탭 (이 PC 전용): 보고 · 요청 장부 · 로드맵 · 핸드오프를 그때그때 읽어 준다. 사이트 빌드에는 없다 ─────────
+function localApi(ctx, req, res, name, url) {
+  if (req.method !== 'GET') { send(res, 405, { ok: false, error: 'GET 만' }); return true; }
+  try {
+    const kind = url.searchParams.get('kind') || '';
+    if (name === 'requests') { const r = SL.requests(ctx.root); send(res, 200, r ? { ok: true, ...r } : { ok: false, error: '이 PC 의 아이디가 없습니다 (git config user.name)' }); return true; }
+    if (!SL.KINDS[kind]) { send(res, 400, { ok: false, error: 'kind 는 reports · handoffs' }); return true; }
+    if (name === 'list') { send(res, 200, { ok: true, kind, items: SL.list(ctx.root, kind) }); return true; }
+    if (name === 'doc') {
+      const d = SL.doc(ctx.root, kind, url.searchParams.get('f') || '');
+      send(res, d ? 200 : 404, d ? { ok: true, kind, ...d } : { ok: false, error: '없는 기록입니다 (지워졌거나 아직 쓰지 않았습니다)' });
+      return true;
+    }
+    send(res, 404, { ok: false, error: `없는 길: local/${name}` });
+  } catch (e) { send(res, 500, { ok: false, error: e.message }); }
+  return true;
+}
+/** 옛 보고 서버 주소로 온 요청: 사이트에 그 파일이 없을 때만 새 화면으로 넘긴다 (사이트 문서가 같은 폴더 이름을 쓸 수 있다) */
+function legacy(ctx, req, res, url) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+  // 기록 탭의 그림: 사이트 문서에 그림이 없으면 빌드에 mermaid 가 없다. 그때는 킷의 것을 준다
+  if (url.pathname === '/assets/mermaid/mermaid.min.js' && !fs.existsSync(path.join(ctx.outDir, 'assets', 'mermaid', 'mermaid.min.js'))) {
+    const f = path.join(__dirname, '..', 'assets', 'mermaid', 'mermaid.min.js');
+    if (!fs.existsSync(f)) return false;
+    res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });
+    res.end(req.method === 'HEAD' ? undefined : fs.readFileSync(f));
+    return true;
+  }
+  const to = SL.legacyPath(url.pathname);
+  if (!to) return false;
+  let rel;
+  try { rel = decodeURIComponent(url.pathname).replace(/^\/+/, ''); } catch { return false; }
+  const f = path.join(ctx.outDir, path.normalize(rel));
+  if (f.startsWith(ctx.outDir + path.sep) && fs.existsSync(f)) return false;
+  res.writeHead(302, { location: to, 'cache-control': 'no-store' });
+  res.end();
+  return true;
+}
+/**
+ * 옛 보고 서버 포트를 같은 프로세스가 듣고 사이트 주소로 넘긴다 (전에 준 보고 링크가 깨지지 않게). 그 포트를 못 쓰면 조용히 건너뛴다.
+ * 반환 서버 | null
+ */
+function legacyRedirect({ legacyPort, port }) {
+  if (!legacyPort || legacyPort === port()) return null;
+  const http = require('http');
+  const srv = http.createServer((req, res) => {
+    if (!/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(req.headers.host || '')) { res.writeHead(400); res.end(); return; }
+    let pathname = '/';
+    try { pathname = new URL(req.url, 'http://x').pathname; } catch { /* 맨 위로 */ }
+    res.writeHead(302, { location: `http://localhost:${port()}${SL.legacyPath(pathname) || '/'}`, 'cache-control': 'no-store' });
+    res.end();
+  });
+  srv.on('error', () => { /* 포트를 다른 것이 씀: 넘기기 없이 계속 */ });
+  srv.listen(legacyPort, '127.0.0.1');
+  return srv;
 }
 
 // ───────── 실행 흐름 기록 (trace 팩이 있을 때만): 목록 · 핀 · 뷰어와 기록 파일 ─────────
@@ -254,4 +314,4 @@ function rebuilder({ root, src, tool, watch = true, delay = 400, log = () => {} 
   return { rebuild: schedule, stop: () => { clearTimeout(timer); for (const w of watchers) try { w.close(); } catch { /* 이미 닫힘 */ } } };
 }
 
-module.exports = { api, rebuilder, whoami, pageKnown, sameOrigin, slug, commitOne, LIMIT };
+module.exports = { legacyRedirect,  api, rebuilder, whoami, pageKnown, sameOrigin, slug, commitOne, LIMIT };

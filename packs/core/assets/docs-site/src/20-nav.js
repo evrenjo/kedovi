@@ -10,11 +10,12 @@
   function has(items, page) {
     return (items || []).some(function (x) { return x.items ? has(x.items, page) : x.p === page; });
   }
-  function firstLeaf(items) {
+  /* 탭을 누르면 갈 첫 쪽. 이 PC 전용 화면(local)은 서버가 그 자료를 줄 때만 친다 (그런 화면뿐인 탭은 공유 사이트에서 안 보인다) */
+  function firstLeaf(items, okLocal) {
     for (var i = 0; i < (items || []).length; i++) {
       var x = items[i];
-      if (x.hide || x.local) continue;
-      if (x.items) { var f = firstLeaf(x.items); if (f) return f; } else return x.p;
+      if (x.hide || (x.local && !(okLocal && DS.localOk(x.local)))) continue;
+      if (x.items) { var f = firstLeaf(x.items, okLocal); if (f) return f; } else return x.p;
     }
     return null;
   }
@@ -24,7 +25,7 @@
     var g = (NAV.groups || []).find(function (x) { return has(x.items, page); });
     return g ? g.group : null;
   };
-  DS.tabs = function () { return (NAV.groups || []).map(function (g) { return { t: g.group, l: DS.tabLabel(g.group), p: firstLeaf(g.items) }; }).filter(function (x) { return x.p; }); };
+  DS.tabs = function () { return (NAV.groups || []).map(function (g) { return { t: g.group, l: DS.tabLabel(g.group), p: firstLeaf(g.items) || firstLeaf(g.items, true) }; }).filter(function (x) { return x.p; }); };
   /* 탭 표시 이름: docs-site.json 묶음의 label, 없으면 빌드 DB 프로필(profile.labels), 그것도 없으면 묶음 이름. 경로 · 판단은 늘 묶음 이름으로 */
   DS.tabLabel = function (group) {
     var g = (NAV.groups || []).find(function (x) { return x.group === group; });
