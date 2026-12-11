@@ -1163,6 +1163,24 @@ if (fs.existsSync(EXPORT_JS) && fs.existsSync(path.join(KIT, 'public', '.github'
   const movedTo = Lr.fileOf(dw, 'old1');
   p['요청 목록: 이 PC 전용 자리 · 옛 파일 옮김'] = path.relative(dw, movedTo).split(path.sep).join('/') === '.agents/requests/old1.md' && fs.readFileSync(movedTo, 'utf8') === 'OLD-LEDGER\n' && !fs.existsSync(path.join(dw, 'handoffs', 'old1', 'topics', '요청-목록.md'))
     && /\.agents\/requests\//.test(fs.readFileSync(path.join(dw, '.gitignore'), 'utf8')) && /"t":"요청작업"/.test(fs.readFileSync(path.join(dw, '.agents', 'site', 'assets', 'nav.js'), 'utf8')) && /"t":"TODO"/.test(fs.readFileSync(path.join(dw, '.agents', 'site', 'assets', 'nav.js'), 'utf8'));
+  // kedovi start 가 부르는 자리 맞춤: 폴더가 없으면 만들고, 옛 자리의 내 목록을 옮긴다 (남의 목록은 두고, 두 번째는 아무것도 안 한다)
+  {
+    const RQe = require(path.join(dw, 'packs', 'core', 'lib', 'requests.js'));
+    fs.rmSync(path.join(dw, '.agents', 'requests'), { recursive: true, force: true });
+    for (const who of ['mine2', 'other2']) { fs.mkdirSync(path.join(dw, 'handoffs', who, 'topics'), { recursive: true }); fs.writeFileSync(path.join(dw, 'handoffs', who, 'topics', '요청-목록.md'), `${who}\n`); }
+    const first = RQe.ensure(dw, 'mine2');
+    const again = RQe.ensure(dw, 'mine2');
+    const empty = RQe.ensure(dw, '');
+    p['요청 목록: 시작 때 자리 맞춤 (폴더 생성 · 내 것만 옮김)'] = first.created && first.moved && fs.readFileSync(path.join(dw, '.agents', 'requests', 'mine2.md'), 'utf8') === 'mine2\n'
+      && !again.created && !again.moved && !empty.moved && fs.existsSync(path.join(dw, 'handoffs', 'other2', 'topics', '요청-목록.md')) && !fs.existsSync(path.join(dw, '.agents', 'requests', 'other2.md'));
+    // 요청작업 패널(Claude Code 플러그인): 팩에 파일이 다 있고, 숨기는 상태가 요청 표 규칙(끝난 것 · 물음 · 후보)과 같다
+    const pane = path.join(dw, 'packs', 'core', 'assets', 'mods', 'request-pane');
+    const reg = fs.existsSync(path.join(pane, 'hooks', 'register.tsx')) ? fs.readFileSync(path.join(pane, 'hooks', 'register.tsx'), 'utf8') : '';
+    const closed = ((reg.match(/const CLOSED = \[([^\]]*)\]/) || [])[1] || '').replace(/['\s]/g, '').split(',').sort().join(',');
+    p['요청작업 패널: 팩에 있음 · 숨김 규칙이 요청 표와 같음 · 이 PC 자리 gitignore'] = ['.claude-plugin/plugin.json', 'hooks/hooks.json', 'types/index.d.ts'].every((f) => fs.existsSync(path.join(pane, f)))
+      && closed === [...RQe.CLOSED].sort().join(',') && reg.includes(`'${RQe.ASK}'`) && reg.includes(`'${RQe.CAND}'`) && reg.includes("'.agents/requests'")
+      && /^\.agents\/mods\/$/m.test(fs.readFileSync(path.join(dw, '.gitignore'), 'utf8'));
+  }
   fs.rmSync(path.join(dw, 'handoffs', 'old1'), { recursive: true, force: true }); fs.rmSync(movedTo, { force: true });
   const stopSite = () => spawnSync(process.execPath, [path.join(dw, 'packs', 'core', 'bin', 'docs-site.js'), 'serve', '--stop'], { cwd: dw, encoding: 'utf8', env });
   p['목록 · 끄기'] = /주문 탭 결과 · http:\/\/localhost/.test(rp('list').stdout) && /문서 사이트 서버로 합쳐졌습니다/.test(rp('stop').stdout) && /껐습니다/.test(stopSite().stdout) && /^ERR/.test(get(link));

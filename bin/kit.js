@@ -1190,7 +1190,7 @@ const GITIGNORE_END = '# <<< kit <<<';
 
 function buildGitignore(current, ws) {
   const block = [GITIGNORE_BEGIN, '# 개인 지침: 공유하지 않는다',
-    '.agents/local.md', LOCAL_CONFIG, 'CLAUDE.local.md', 'AGENTS.override.md', '.claude/settings.local.json', '.handoff-snooze', '.agents/bin/', '.agents/board/', '.agents/board.serve.json', '.agents/reports/', '.agents/requests/', '.agents/traces/', '.agents/history/', '.agents/status/', '.agents/heavy/', '.agents/verify/', '.worktrees/', '.claude/worktrees/',
+    '.agents/local.md', LOCAL_CONFIG, 'CLAUDE.local.md', 'AGENTS.override.md', '.claude/settings.local.json', '.handoff-snooze', '.agents/bin/', '.agents/board/', '.agents/board.serve.json', '.agents/reports/', '.agents/requests/', '.agents/mods/', '.agents/traces/', '.agents/history/', '.agents/status/', '.agents/heavy/', '.agents/verify/', '.worktrees/', '.claude/worktrees/',
     '# 개인 할 일: 각자 PC 에만 둔다 (팀이 보는 미완 업무는 handoffs/<id>/topics/ 의 완료 조건)', '/handoffs/*/TODO.md',
     '# 문서 사이트: 원본은 docs-site/, HTML 은 각자 kedovi docs build 가 만든다', '.agents/site/', '.agents/site.serve.json', '.agents/site.remote.json',
     '# 팀 에이전트: 모델이 사람마다 다를 수 있어 각자 sync 가 만든다', '.claude/agents/', '.codex/agents/', LOCAL_MANIFEST,

@@ -311,6 +311,14 @@
       "scope": "이 PC"
     },
     {
+      "id": "request-pane",
+      "topic": "요청\\s*(?:작업|목록|표).{0,12}(?:옆에|패널|계속\\s*보|항상\\s*보|띄워)|링크\\s*안\\s*열고",
+      "say": "요청작업 패널",
+      "why": "링크를 열지 않고 채팅 옆에서 열린 요청을 본다 (Claude Code 플러그인, kedovi start 가 함께 띄움)",
+      "cmd": "kedovi prefs request-pane on",
+      "scope": "이 PC"
+    },
+    {
       "id": "speaker",
       "topic": "소리로|음성으로|읽어\\s*(?:줘|주면)|스피커|귀로|안\\s*보고(?:도)?\\s*(?:알|듣)",
       "say": "스피커 음성 보고",

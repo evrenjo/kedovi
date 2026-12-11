@@ -99,7 +99,7 @@
  *   kedovi gitlab busy [--repo R] [--json]   자원 경합 확인 (읽기만): 같은 repo · 러너 그룹의 도는 파이프라인과 이 PC 의 무거운 프로세스. 러너가 이 PC 면(vars.gitlab.localRunner) 겹칠 때 경고, 끝 코드 2
  *   kedovi gitlab runner-watch add [--repo R] [--interval 초] [--standalone] [--dry-run] · check [--dry-run] · status   러너 감시: 디스크 · 대기열 · 작업 시간 급증 → 알림, docker 캐시 상한. launchd plist · systemd timer 를 만들고 등록 명령을 보인다
  *   kedovi release [repo] [--deploy] [--job 작업] [--yes] [--dry-run] [--timeout 분]   운영 배포 연쇄 (gitlab 팩): 배포 전 확인(같은 트리 develop 파이프라인 성공 · 그 뒤 CI 설정 안 바뀜 · repo 확인 명령, 실패면 develop 부터 다시) → develop → release MR → MR 파이프라인 → 머지 → release 파이프라인 → (--deploy) 배포 작업. 파이프라인은 하나씩, 일시 오류는 다시 실행. --yes 없으면 계획만 (끝 코드 3)
- *   kedovi prefs [language ko|en|team · style learn|normal|expert|team · writing bullet|prose|team · writing-except <대상,…>|none|team · ide off|auto|intellij|vscode|cursor|team · ide-max <1~20>|team · change-report on|off|team] [--team] · mermaid [install] · setup   응답 언어 · 대화 스타일(학습 · 일반 · 전문가) · 글 형식(개조식 · 서술식)과 개조식에서 뺄 대상(chat · issue · mr · comment · report · weekly · plan) · 그림 미리보기(claude-mermaid). 이 PC 값이 팀 값보다 먼저. 인자 없이 = 지금 값
+ *   kedovi prefs [language ko|en|team · style learn|normal|expert|team · writing bullet|prose|team · writing-except <대상,…>|none|team · ide off|auto|intellij|vscode|cursor|team · ide-max <1~20>|team · change-report on|off|team] [--team] · mermaid [install] · request-pane [on|off] · setup   응답 언어 · 대화 스타일(학습 · 일반 · 전문가) · 글 형식(개조식 · 서술식)과 개조식에서 뺄 대상(chat · issue · mr · comment · report · weekly · plan) · 그림 미리보기(claude-mermaid). 이 PC 값이 팀 값보다 먼저. 인자 없이 = 지금 값
  *   kedovi verify areas [--repo R] [--dir D] [--base B] [--run] · full [--repo R] [--cmd "명령"] · mark --repo R [--sha S] [--by "어디서"] · status [--repo R]   검증 2단: 작업마다는 바뀐 파일의 영역 시험만(vars.verify.areaMap), 전체 실제 스택 시험(vars.verify.fullCmd)은 릴리스 직전 한 번(vars.verify.fullSuite = release). full 은 무거운 시험 줄에서 돌고 통과 커밋을 기록, 릴리스 MR 때 기록이 낡았으면 경고
  *   kedovi heavy run [--name 이름] [--dir D] [--no-mise] -- <명령 …> · status [--json] · set [--slots N] [--max-load 코어당 값] [--load-wait 분] [--reset]   무거운 시험 순번: 이 PC 에서 겹치면 안 되는 시험을 줄 세워 하나씩(vars.verify.heavySlots), 줄 · 예상 시작 · 예상 끝(같은 이름의 최근 시간) · 코어당 부하 기준(vars.verify.heavyMaxLoad). 기다리는 작업도 바꾼 기준을 바로 따름 · mise 설정이 있으면 mise exec 안에서
  *   kedovi team step --unit <단위> --stage <단계> [--left "남은 단계,…"] [--done …] [--next …] [--eta HH:MM] [--req <요청 번호>] · --end 완료|막힘|결정 필요 · board [--all] [--json]   작업 리더 진행판: 리더가 단계마다 · vars.team.leadReportMinutes 분마다 적고, 메인 · 사용자가 표로 본다 (tmux 창 없이도). 예상 종료 = 단계 종류별 실측(지난 단계 시간 · 무거운 시험 기록)의 범위, 지난 예상과 실제 비율로 보정
@@ -2962,6 +2962,54 @@ function cmdTimestamp(argv) {
 const chatPrefs = require(path.join(KIT_ROOT, 'packs', 'core', 'lib', 'chatprefs.js'));
 const MERMAID_PLUGIN = { id: 'claude-mermaid@claude-mermaid', marketplace: 'veelenga/claude-mermaid', repo: 'https://github.com/veelenga/claude-mermaid' };
 
+// ───────── 요청작업 패널 (Claude Code 플러그인) ─────────
+const PANE_MIN = '2.1.339'; // 이 판의 Claude Code 에서 동작을 확인했다
+const paneSrc = (root) => path.join(root, 'packs', 'core', 'assets', 'mods', 'request-pane');
+const PANE_FILES = ['.claude-plugin/plugin.json', 'hooks/hooks.json', 'hooks/register.tsx', 'types/index.d.ts'];
+/** 이 PC 전용 자리(.agents/mods/request-pane, gitignore)에 플러그인을 맞춰 두고 그 경로를 돌려준다. Claude Code 가 그 폴더에 타입 파일을 쓰므로 팩 폴더를 직접 넘기지 않는다 */
+function preparePane(root) {
+  const src = paneSrc(root);
+  if (!PANE_FILES.every((rel) => fs.existsSync(path.join(src, rel)))) return null;
+  const dest = path.join(root, '.agents', 'mods', 'request-pane');
+  for (const rel of PANE_FILES) {
+    const body = fs.readFileSync(path.join(src, rel));
+    const to = path.join(dest, rel);
+    if (fs.existsSync(to) && fs.readFileSync(to).equals(body)) continue;
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.writeFileSync(to, body);
+  }
+  return dest;
+}
+/** 요청작업 패널을 켤지 한 번 묻는다 (이 PC). 이미 정했거나 화면이 없거나 이 워크스페이스 킷에 플러그인이 없으면 묻지 않는다. 반환: 'on' | 'off' | '' */
+async function askRequestPane(root) {
+  const cur = readLocal(root).requestPane || '';
+  if (cur || !process.stdin.isTTY || !fs.existsSync(paneSrc(root))) return cur;
+  clack();
+  const yes = await yesNo({ message: '요청작업 패널을 켤까요?', hint: 'Claude Code 플러그인입니다. 채팅 옆에 열린 요청을 보여 줍니다. 따로 설치할 것은 없고 kedovi start 가 함께 띄웁니다. 나중에 kedovi prefs request-pane on|off.', initialValue: true });
+  if (yes === BACK || clack().isCancel(yes)) return ''; // 정하지 않음: 다음 시작 때 다시 묻는다
+  writeLocal(root, { requestPane: yes ? 'on' : 'off' });
+  return yes ? 'on' : 'off';
+}
+/** kedovi start 가 claude 에 붙일 인자 (켜져 있고 Claude Code 가 충분히 새로울 때만). 못 붙이면 이유를 알리고 [] */
+function paneArgs(root) {
+  if (readLocal(root).requestPane !== 'on') return [];
+  const exe = findCli('claude');
+  const r = exe ? spawnSync(exe, ['--version'], { encoding: 'utf8', timeout: 8000, shell: process.platform === 'win32' }) : null;
+  const v = r && r.status === 0 ? (String(r.stdout).match(/\d+\.\d+\.\d+/) || [])[0] : '';
+  if (v && semverGt(PANE_MIN, v)) { console.warn(`⚠ 요청작업 패널 없이 시작합니다: Claude Code ${v} 가 낮습니다 (${PANE_MIN} 이상에서 확인). claude update`); return []; }
+  const dir = preparePane(root);
+  return dir ? ['--plugin-dir', dir] : [];
+}
+/** 요청 목록의 이 PC 전용 자리(.agents/requests/)를 맞춘다: 폴더가 없으면 만들고, 옛 자리에 내 목록이 있으면 옮긴다 */
+function ensureRequests(root) {
+  try {
+    const RQ = require(path.join(root, 'packs', 'core', 'lib', 'requests.js'));
+    if (!RQ.ensure) return;
+    const e = RQ.ensure(root, memberId(root));
+    if (e.moved) console.log(`✔ 요청 목록을 이 PC 전용 자리로 옮겼습니다: ${path.relative(root, e.file).split(path.sep).join('/')} (옛 파일은 git 에 삭제로 잡힙니다. 한 번 커밋하세요)`);
+  } catch { /* 옛 워크스페이스 */ }
+}
+
 /** claude-mermaid 플러그인이 이 PC 의 Claude Code 에 설치됐나 (null = 확인 못 함) */
 function mermaidInstalled() {
   if (!hasCommand('claude')) return null;
@@ -3009,6 +3057,7 @@ function showPrefs(root) {
     line('max', '한 번에 띄울 파일', 'kedovi prefs ide-max <1~20>');
     line('report', '차례 끝 변경 보고 표', 'repo · 브랜치 · 커밋 · 푸시 · 바뀐 파일 (kedovi prefs change-report on|off)');
   }
+  if (fs.existsSync(paneSrc(root))) console.log(`요청작업 패널(Claude Code 플러그인): ${{ on: '켬', off: '끔' }[readLocal(root).requestPane] || '정하지 않음'} (kedovi prefs request-pane on|off)`);
   const m = mermaidInstalled();
   console.log(`그림 미리보기(claude-mermaid): ${m === null ? '확인 못 함 (Claude Code 없음)' : m ? '설치됨: 세션에 mermaid_preview 가 있으면 브라우저로 띄움' : '없음: 텍스트 그림으로 (설치: kedovi prefs mermaid install)'}`);
   console.log('  바꾸기: kedovi prefs language ko|en · kedovi prefs style learn|normal|expert · kedovi prefs writing bullet|prose · kedovi prefs writing-except <대상,…>|none · 이 PC 값 지우기: team · 팀 기본값: --team (팀장)');
@@ -3054,6 +3103,7 @@ async function choosePrefs(root, { onlyMissing = false } = {}) {
     writeLocal(root, { mermaidAsked: true });
     if (yes && installMermaid()) p.log.success('claude-mermaid 를 설치했습니다. 새 세션부터 적용됩니다');
   }
+  if (conf.agent === 'claude') await askRequestPane(root);
   runWorkspaceKit(root, ['sync', '--quiet']);
 }
 
@@ -3063,7 +3113,7 @@ async function cmdPrefs(argv) {
   const team = argv.includes('--team');
   const [what, want] = argv.filter((a) => a !== '--team');
   if (!fs.existsSync(path.join(root, 'packs', 'core', 'lib', 'chatprefs.js'))) fail('이 워크스페이스의 킷이 응답 언어 · 대화 스타일을 모릅니다. kedovi upgrade 를 먼저 하세요');
-  const usage = '사용법: kedovi prefs [language ko|en|team · style learn|normal|expert|team · writing bullet|prose|team · writing-except <대상,…>|none|team · ide off|auto|intellij|vscode|cursor|team · ide-max <1~20>|team · change-report on|off|team] [--team] · mermaid [install] · setup';
+  const usage = '사용법: kedovi prefs [language ko|en|team · style learn|normal|expert|team · writing bullet|prose|team · writing-except <대상,…>|none|team · ide off|auto|intellij|vscode|cursor|team · ide-max <1~20>|team · change-report on|off|team] [--team] · mermaid [install] · request-pane [on|off] · setup';
   if (!what) return showPrefs(root);
   if (what === 'ide' || what === 'ide-max' || what === 'change-report') {
     const ideLib = path.join(root, 'packs', 'core', 'lib', 'idediff.js');
@@ -3097,6 +3147,14 @@ async function cmdPrefs(argv) {
     await choosePrefs(root);
     p.outro('저장했습니다. 언어 줄은 다음 요청부터, 출력 스타일은 새 세션부터 적용됩니다');
     return showPrefs(root);
+  }
+  if (what === 'request-pane') {
+    if (!fs.existsSync(paneSrc(root))) fail('이 워크스페이스의 킷이 요청작업 패널을 모릅니다. kedovi upgrade 를 먼저 하세요');
+    if (want && !['on', 'off'].includes(want)) fail(usage);
+    if (want) { writeLocal(root, { requestPane: want }); console.log(`✔ 이 PC(.agents/local.json)에 저장했습니다. 다음 kedovi start 부터 ${want === 'on' ? '패널을 함께 띄웁니다' : '패널 없이 시작합니다'}`); }
+    else console.log(`요청작업 패널: ${{ on: '켬', off: '끔' }[readLocal(root).requestPane] || '정하지 않음 (kedovi start 가 한 번 묻습니다)'}`);
+    console.log('  Claude Code 플러그인입니다. 채팅 옆에 열린 요청을 보여 줍니다. 따로 설치할 것은 없고 kedovi start 가 함께 띄웁니다 (claude 를 직접 띄우면 안 보입니다). 세션 안에서 다시 열기: /request-pane');
+    return;
   }
   if (what === 'mermaid') {
     if (want === 'install') { if (!installMermaid()) fail('claude-mermaid 설치에 실패했습니다. Claude Code 안에서 /plugin marketplace add veelenga/claude-mermaid → /plugin install claude-mermaid@claude-mermaid'); console.log('✔ claude-mermaid 를 설치했습니다. 새 세션부터 적용됩니다'); return; }
@@ -3609,6 +3667,10 @@ async function cmdStart(argv) {
       delete env.TELEGRAM_STATE_DIR;
       console.warn(`⚠ 텔레그램 채널 없이 시작합니다: ${check.problems.join(' · ')}. kedovi notify my channel status`);
     }
+  }
+  ensureRequests(root);
+  if (agent === 'claude') {
+    try { await askRequestPane(root); args.unshift(...paneArgs(root)); } catch { /* 패널 없이 시작 */ }
   }
   const office = flags.includes('--pixel-agents') ? startPixelAgents(root, agent) : null;
   const shown = brief ? [...args.slice(0, -1), brief === '세션 브리핑' ? '세션 브리핑' : '+ 브리핑'] : args;

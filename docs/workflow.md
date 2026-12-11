@@ -263,8 +263,12 @@ flowchart TD
     PQ -->|"없음"| PL["응답 언어 (한국어 · English)<br/>대화 스타일 (학습 · 일반 · 전문가)"]
     PL --> PM{"Claude Code 이고 claude-mermaid 가 없음 (처음 한 번)"}
     PM -->|"예"| PMQ["그림을 브라우저로 띄우는 claude-mermaid 플러그인을 설치할까요?<br/>(기본 아니오 · 없으면 텍스트 그림)"]
-    PM -->|"아니오"| J
-    PMQ --> J
+    PM -->|"아니오"| RP
+    PMQ --> RP
+    RP{"Claude Code 이고 요청작업 패널을 아직 안 정함"}
+    RP -->|"예"| RPQ["요청작업 패널을 켤까요?<br/>(기본 예 · Claude Code 플러그인, 설치 없음)"]
+    RP -->|"아니오"| J
+    RPQ --> J
     PQ -->|"있음"| PM
     J{"원격에 내 합류 기록이 있나"}
     J -->|"없음"| JQ{"팀에 합류 기록을 올릴까요?"}
@@ -309,9 +313,13 @@ flowchart TD
     SITE --> PX{"--pixel-agents 인가"}
     PX -->|"예 · pixel-agents 설치됨"| PXO["Pixel Agents 서버를 띄우고 브라우저로 열기<br/>(세션이 끝나면 함께 끔)"]
     PX -->|"예 · 설치 안 됨"| PXW["npm i -g pixel-agents 안내"]
-    PX -->|"아니오"| RUN
-    PXO --> RUN
-    PXW --> RUN["에이전트 실행"]
+    PX -->|"아니오"| RQ
+    PXO --> RQ
+    PXW --> RQ["요청 목록 자리 맞춤: .agents/requests/ 가 없으면 만들고<br/>옛 자리의 내 요청 목록을 옮김 (옮기면 한 줄 알림)"]
+    RQ --> RPS{"Claude Code 이고 요청작업 패널을 아직 안 정함"}
+    RPS -->|"예"| RPSQ["요청작업 패널을 켤까요?<br/>(이 PC 에 저장 · kedovi prefs request-pane on|off)"]
+    RPS -->|"아니오"| RUN
+    RPSQ --> RUN["에이전트 실행<br/>(패널이 켜져 있으면 claude --plugin-dir 로 함께 띄움)"]
     RUN --> SS["세션 시작 훅: repo 갱신 확인 · 생성물 동기화 확인 · 내 마지막 핸드오프 한 줄"]
     SS --> KO{"방향 인터뷰 전이고 팀장인가<br/>(project.onboarded false)"}
     KO -->|"예"| KI["kickoff 스킬: 주제 n/7 한 질문씩<br/>→ docs-site 초안 · kedovi type · kedovi domain · rules · 사이트 빌드 → kedovi kickoff done"]

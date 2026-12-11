@@ -176,6 +176,21 @@ function fileOf(root, id) {
   return f;
 }
 
+/**
+ * 이 PC 전용 자리를 미리 맞춘다 (kedovi start · upgrade 가 부른다): 폴더를 만들고, 옛 자리에 내 목록이 있으면 옮긴다.
+ * 반환: { created = 폴더를 새로 만듦, moved = 옛 파일을 옮김, file }
+ */
+function ensure(root, id) {
+  const dir = path.join(root, path.dirname(REL(id || 'x')));
+  const created = !fs.existsSync(dir);
+  if (created) fs.mkdirSync(dir, { recursive: true });
+  if (!id) return { created, moved: false, file: '' };
+  const had = fs.existsSync(path.join(root, REL(id)));
+  const old = fs.existsSync(path.join(root, OLD_REL(id)));
+  const file = fileOf(root, id);
+  return { created, moved: !had && old && fs.existsSync(file), file };
+}
+
 /** 요청 원문 → 장부에 적을 요약 (태그 · 공백 정리, 앞 80자, 비밀값 모양이면 가림) */
 function summarize(text) {
   let s = String(text || '').replace(/<\/?[a-z_-]+(?:\s[^>]*)?>/gi, ' ').replace(/\s+/g, ' ').trim();
@@ -452,4 +467,4 @@ function table(rows, max = 12, format = 'codeblock', opts = {}) {
     ...(cands ? [`| … | 업무로 정하지 않은 후보 ${cands}건 (kedovi requests list) | | | | |`] : [])].join('\n');
 }
 
-module.exports = { REL, OLD_REL, LINK_RE, label, cleanTitle, wrapItems, TITLE_MAX, FILE_HEAD, MODES, modeOf, EXPLICIT_RE, TOPIC_RE, CAND, isCand, merge, ASK, SYSTEM_RE, DUP_MS, seenRecently, isAsk, isWork, closeAsks, recentAsk, NAME, STATUSES, CLOSED, HEAD, TABLE_HEAD, TABLE_RE, FORMATS, formatOf, cols, fit, wrap, withPct, unitPct, unitOf, unitsOf, fileOf, summarize, kindOf, read, write, isOpen, add, attach, record, set, table };
+module.exports = { REL, OLD_REL, ensure, LINK_RE, label, cleanTitle, wrapItems, TITLE_MAX, FILE_HEAD, MODES, modeOf, EXPLICIT_RE, TOPIC_RE, CAND, isCand, merge, ASK, SYSTEM_RE, DUP_MS, seenRecently, isAsk, isWork, closeAsks, recentAsk, NAME, STATUSES, CLOSED, HEAD, TABLE_HEAD, TABLE_RE, FORMATS, formatOf, cols, fit, wrap, withPct, unitPct, unitOf, unitsOf, fileOf, summarize, kindOf, read, write, isOpen, add, attach, record, set, table };

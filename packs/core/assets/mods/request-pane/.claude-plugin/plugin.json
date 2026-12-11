@@ -1,0 +1,6 @@
+{
+  "name": "request-pane",
+  "version": "0.1.0",
+  "description": "kedovi 요청작업 목록(.agents/requests)을 채팅 옆 패널과 상태 줄에 보여 준다",
+  "types": "./types/index.d.ts"
+}
