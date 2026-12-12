@@ -118,6 +118,7 @@ AI 게이트웨이를 쓰는 Claude Code 에서는 GPT 역할도 **보통 하위
 |---|---|
 | 버그 수정 | analyst(원인·영향) → tester(실패 재현) → implementer → tester(재현 통과 + 회귀 5건) → reviewer |
 | 기능 추가 | analyst → architect → implementer ∥ implementer (계층별) → tester ∥ reviewer → documenter |
+| 돈 · 주문 · 안전 경로 | analyst → tester(정본으로 기대값 · 실패하는 시험 먼저) → implementer → tester(통과 + 어긋나는 경우 표 행마다 시험) → reviewer(기대값 근거 대조) |
 | 리팩터링 | analyst(소비처 전수) → architect(단계 분할) → implementer → tester(전후 동작 동일) → reviewer |
 | 레거시·현행 분석 | analyst ∥ analyst (영역별) → architect(대응 방안, 필요할 때만) → spec-writer(분석 문서) |
 | 설계·기능정의 문서 | analyst(원본 결정·근거 모으기) → spec-writer(결정 전수 옮기기 + `check-docs --cover`) → reviewer(원본과 대조) |

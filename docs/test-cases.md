@@ -76,6 +76,7 @@ flowchart LR
 | 명령 | 하는 일 |
 |---|---|
 | `kedovi cases` | 판정 수 · 케이스 없는 대상 · 필수 관점 구멍 · 시험과 잇지 못한 케이스 · 실패 · 기획에 없는 근거 ID. `--strict` 면 구멍이 있을 때 실패 |
+| `kedovi cases check --changed` | 이번에 바뀐 대상만 필수 관점(날짜 경계 · 일부 실패 · 동시 실행 · 외부 응답 이상)을 본다. 밀린 구멍은 수만 |
 | `kedovi cases md` | 추적표 (대상 → 케이스 → 시험 → 판정) |
 | `kedovi cases list [--verdict 실패]` | 케이스 목록 |
 | `kedovi cases new` | 바뀐 대상(커밋 안 한 것 · push 안 한 것) 중 케이스 없는 것 |

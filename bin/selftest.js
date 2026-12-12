@@ -851,6 +851,64 @@ record('금지 문자열(프로젝트 이름)', hits.length === 0, hits.length ?
   const hooks = JSON.parse(fs.readFileSync(path.join(dw, '.claude', 'settings.json'), 'utf8')).hooks || {};
   p['훅 등록'] = ['UserPromptSubmit', 'PreToolUse'].every((k) => JSON.stringify(hooks[k] || []).includes('plan-first')) && (hooks.PreToolUse || []).some((h) => /Agent/.test(h.matcher || '') && JSON.stringify(h).includes('plan-first'));
   record('착수 전 확인 (알림 · 목적 · 성공 기준 · 한 번 · 앞 요청 머리말 · 문서 · repo 밖 · 막기 · 끄기)', Object.values(p).every(Boolean), Object.entries(p).map(([k, v]) => `${k} ${v}`).join(' · '));
+  // 어긋나는 경우 표 (agents.enforce.edgeCases): 상태 · 돈 · 동시 실행을 바꾸는 작업의 착수 전 확인에 표가 없거나 비면 알리고, 완료 보고 때 시험 없는 행이 있으면 한 번 되돌린다
+  {
+    const e = {};
+    const planHead = '착수 전 확인:\n| 칸 | 내용 |\n|---|---|\n| 목적 · 성공 기준 | %s |\n';
+    const table = (rows) => `\n어긋나는 경우:\n| 상태 | 사건 | 기대 결과 | 근거 ID | 시험 이름 |\n|---|---|---|---|---|\n${rows}\n`;
+    const fresh = (text) => { say(['u', '해줘'], ['a', text]); hook('UserPromptSubmit'); };
+    fresh(planHead.replace('%s', '주문 취소 뒤 잔고를 되돌린다 · 취소 시험 통과'));
+    const noTable = edit(code);
+    e['표 없음 알림 · 요청마다 한 번'] = /additionalContext/.test(noTable) && /어긋나는 경우/.test(noTable) && /enforce edge/.test(noTable) && !edit(code);
+    fresh(planHead.replace('%s', '주문 취소 뒤 잔고를 되돌린다 · 취소 시험 통과') + table(''));
+    e['빈 표 알림'] = /표가 비어/.test(edit(code));
+    fresh(planHead.replace('%s', '주문 취소 뒤 잔고를 되돌린다 · 취소 시험 통과') + table('| 접수 | 취소 | 잔고 복원 | FN-ORD-3 | |'));
+    const withRows = edit(code);
+    fresh(planHead.replace('%s', '주문 취소 뒤 잔고를 되돌린다 · 취소 시험 통과') + '\n어긋나는 경우: 해당 없음 (읽기 전용 조회)\n');
+    const na = edit(code);
+    fresh(planHead.replace('%s', '목록 정렬 순서를 바꾼다 · 화면에서 확인'));
+    e['걸리면 안 될 것: 행 있음 · 해당 없음 · 대상 아닌 작업'] = !withRows && !na && !edit(code);
+    const ecli = (...a) => spawnSync(process.execPath, [path.join(KIT, 'bin', 'kedovi.js'), 'team-mode', 'enforce', 'edge', ...a], { cwd: dw, encoding: 'utf8', env: { ...process.env, HOME: env.HOME } });
+    ecli('block', '--team');
+    fresh(planHead.replace('%s', '결제 재시도를 넣는다 · 재시도 시험 통과'));
+    e['막기'] = [edit(code), edit(code)].every((x) => /"deny"/.test(x));
+    ecli('off', '--team');
+    e['끄기'] = !edit(code);
+    ecli('warn', '--team');
+    // 완료 점검 (Stop)
+    const stop = (last, extra = {}) => spawnSync(process.execPath, [path.join(dw, 'packs', 'core', 'hooks', 'edge-cases.js'), '--agent=claude'], { cwd: dw, encoding: 'utf8', input: JSON.stringify({ hook_event_name: 'Stop', session_id: 'edge-1', transcript_path: tr, cwd: dw, last_assistant_message: last, ...extra }), env }).stdout.trim();
+    const resetStop = () => spawnSync(process.execPath, [path.join(dw, 'packs', 'core', 'hooks', 'edge-cases.js'), '--agent=claude'], { cwd: dw, encoding: 'utf8', input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: 'edge-1', cwd: dw }), env });
+    const plan2 = planHead.replace('%s', '주문 취소 · 시험 통과') + table('| 접수 | 취소 | 잔고 복원 | FN-ORD-3 | 취소하면_복원 |\n| 접수 | 중복 실행 | 한 번만 | FN-ORD-3 | - |');
+    say(['u', '해줘'], ['a', plan2], ['a', '구현했습니다.']);
+    resetStop();
+    const back = stop('구현했습니다. 시험 12개 통과.');
+    e['완료 보고인데 시험 없는 행: 한 번 되돌림'] = /"block"/.test(back) && /접수 × 중복 실행/.test(back) && !/접수 × 취소/.test(back) && !stop('구현했습니다. 시험 12개 통과.');
+    resetStop();
+    const filled = table('| 접수 | 취소 | 잔고 복원 | FN-ORD-3 | 취소하면_복원 |\n| 접수 | 중복 실행 | 한 번만 | FN-ORD-3 | 중복이면_한번 |');
+    e['걸리면 안 될 것: 다 채움 · 완료 아님 · 계획 글 · 다시 멈춤 · 표 없음'] = !stop(`구현했습니다.${filled}`) && !stop('지금 시험을 쓰는 중입니다.') && !stop(plan2) && !stop('구현했습니다.', { stop_hook_active: true })
+      && (say(['u', '해줘'], ['a', '끝.']), !stop('구현했습니다.'));
+    const hk = JSON.parse(fs.readFileSync(path.join(dw, '.claude', 'settings.json'), 'utf8')).hooks || {};
+    e['훅 등록'] = ['UserPromptSubmit', 'Stop'].every((k) => JSON.stringify(hk[k] || []).includes('edge-cases'));
+    record('어긋나는 경우 표 (착수 전 알림 · 빈 표 · 해당 없음 · 막기 · 끄기 · 완료 때 시험 없는 행 되돌림)', Object.values(e).every(Boolean), Object.entries(e).map(([k, v]) => `${k} ${v}`).join(' · '));
+  }
+  // 자주 고치는 파일 (agents.enforce.hotFile): 최근 2주 fix 커밋 5건 이상인 파일을 고치려 하면 파일마다 한 번 알린다
+  {
+    const h = {};
+    const app = path.join(dw, 'repos', 'app');
+    const ga = (...a) => spawnSync('git', ['-C', app, ...a], { encoding: 'utf8' });
+    ga('init', '-q'); ga('config', 'user.email', 't@t'); ga('config', 'user.name', 't'); ga('config', 'commit.gpgsign', 'false'); ga('config', 'maintenance.auto', 'false');
+    const hot = path.join(app, 'src', 'hot.js');
+    const calm = path.join(app, 'src', 'calm.js');
+    for (let i = 0; i < 5; i += 1) { fs.writeFileSync(hot, `v${i}\n`); if (i < 4) fs.writeFileSync(calm, `v${i}\n`); ga('add', '-A'); ga('commit', '-qm', `fix: 고침 ${i}`); }
+    fs.writeFileSync(calm, 'feat\n'); ga('add', '-A'); ga('commit', '-qm', 'feat: 기능');
+    const hf = (file, session = 'hot-1') => spawnSync(process.execPath, [path.join(dw, 'packs', 'core', 'hooks', 'hot-file.js'), '--agent=claude'], { cwd: dw, encoding: 'utf8', input: JSON.stringify({ hook_event_name: 'PreToolUse', session_id: session, cwd: dw, tool_name: 'Edit', tool_input: { file_path: file, old_string: 'a', new_string: 'b' } }), env }).stdout.trim();
+    const first = hf(hot);
+    h['fix 5건 파일 알림 · 파일마다 한 번'] = /additionalContext/.test(first) && /수정\(fix\) 커밋이 5건/.test(first) && /구조부터/.test(first) && !hf(hot);
+    h['걸리면 안 될 것: fix 4건 · 새 파일 · repo 밖'] = !hf(calm) && !hf(path.join(app, 'src', 'new.js')) && !hf(path.join(dw, 'handoffs', 'README.md'));
+    spawnSync(process.execPath, [path.join(KIT, 'bin', 'kedovi.js'), 'team-mode', 'enforce', 'hot', 'off', '--team'], { cwd: dw, encoding: 'utf8', env: { ...process.env, HOME: env.HOME } });
+    h['끄기'] = !hf(hot, 'hot-2');
+    record('자주 고치는 파일 알림 (fix 5건 · 한 번 · 4건 · 새 파일 · 끄기)', Object.values(h).every(Boolean), Object.entries(h).map(([k, v]) => `${k} ${v}`).join(' · '));
+  }
 }
 
 // 메인 대화 전담 · 작업 중 받은 메시지: 메인의 repo 수정은 막고(기본) 서브에이전트 · 기록 파일은 통과, 끼어 든 메시지는 멈출 때 한 번 되묻기

@@ -6,6 +6,7 @@
  * AI 티: screens 팩이 켜져 있고 vars.screens.slopOnCommit 이 off 가 아니면, 바뀐 화면 파일(기획 repo 는 prototype/ 아래만)을 kedovi screens slop 으로 본다.
  * 화면 체크리스트: screens 팩이 켜져 있고 vars.screens.checklistOnCommit 이 off 가 아니면, 바뀐 파일 머리 30줄의 @spec 화면 ID 마다 handoffs/<사람>/screens/<화면 ID>.md 를 본다.
  * 시험 케이스: 케이스 문서가 있고 vars.cases.onCommit 이 off 가 아니면, 바뀐 대상(기능 · API · 화면 ID) 중 케이스 없는 것을 알린다 (kedovi cases new, 워크스페이스 · 기획 · 코드 repo 커밋 모두).
+ * 배포 뒤 수정: 커밋 메시지가 fix 로 시작하고, 고치는 줄을 넣은 커밋(원인)이 이미 배포 브랜치에 있으면 결함 기록 초안(kedovi defects draft --write)을 알린다 (lib/fixtrace.js. 끄기: vars.defects.onCommit off)
  * 명령 문자열에서 git commit 과 폴더(cd <폴더> && · git -C <폴더>)를 찾는다 (review-gate.js 와 같은 방식). 알아보지 못하면 조용히 통과한다.
  */
 'use strict';
@@ -54,8 +55,22 @@ run(() => {
   if (views) notes.push(views);
   const slop = slopNote(ws, repo);
   if (slop) notes.push(slop);
+  const defect = defectNote(ws, repo, cmd.slice(m.index));
+  if (defect) notes.push(defect);
   if (notes.length) note(notes.join('\n'));
 });
+
+/** fix 커밋인데 원인 커밋이 이미 배포 브랜치에 있으면 결함 기록 초안을 알린다 */
+function defectNote(ws, repo, text) {
+  if (String(((ws.vars || {}).defects || {}).onCommit || 'warn') === 'off') return '';
+  if (!/(?:^|["'\n=\s])(?:fix|hotfix|bugfix)(?:\([^)\n]*\))?!?\s*:/i.test(text)) return '';
+  try {
+    const F = require('../lib/fixtrace');
+    const t = F.traceStaged(repo.dir, F.deployRef(repo.dir, ((ws.vars || {}).defects || {}).deployBranch || ''));
+    if (!t || !t.afterDeploy) return '';
+    return `ℹ 배포 뒤 수정입니다: 고치는 줄을 넣은 커밋 ${t.cause.sha.slice(0, 7)}(${t.cause.subject.slice(0, 60)})이 이미 배포 브랜치에 있습니다${t.cause.isFix ? ' (앞선 수정이 만든 문제)' : ''}. 커밋 뒤 \`kedovi defects draft --write\` 로 결함 기록 초안을 만들고 「왜 못 잡았나 · 같은 모양을 찾은 결과 · 막는 장치」 를 채웁니다 (끄기: vars.defects.onCommit off)`;
+  } catch { return ''; }
+}
 
 /** 바뀐 대상(기능 · API · 화면 ID) 중 시험 케이스가 없는 것 (kedovi cases new). 케이스 문서가 하나도 없거나 vars.cases.onCommit 이 off 면 조용 */
 function casesNote(ws, ROOT) {

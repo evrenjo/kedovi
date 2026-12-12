@@ -7,6 +7,7 @@
  * - 예외: 문서 · 스타일 파일(md · txt · css 등)의 두 줄 이하 수정
  * - 머리말은 이번 요청과 바로 앞 요청의 답변에서 찾는다 (계획을 보이고 「진행해」 를 받은 경우)
  * - 머리말이 있어도 목적(왜) · 성공 기준(완료 기준) 칸이 없으면 같은 수준으로 알린다. 「착수 전 확인: 단순 수정 (이유)」 한 줄은 예외
+ * - 어긋나는 경우 표: 머리말이 통과해도, 착수 전 확인 글이 상태 · 주문 · 돈 · 동시 실행 · 공유 상태를 바꾸는 작업인데 「어긋나는 경우:」 표가 없거나 비었으면 알린다 (lib/edgecases.js. 수준 agents.enforce.edgeCases: warn 기본 · block · off. 「어긋나는 경우: 해당 없음 (이유)」 는 통과)
  * - 수준 agents.enforce.planFirst: warn(기본) = 요청마다 한 번 알림(도구는 그대로 돈다, 맡기기는 첫 번 한 번 되돌린다) · block = 머리말을 보일 때까지 수정 · 맡기기를 막는다
  */
 'use strict';
@@ -14,6 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const { readInput, deny, note, run, root, safeId, isTeammate } = require('../lib/hook');
 const { stateDir, load } = require('../lib/workspace');
+const EC = require('../lib/edgecases');
 
 const HEADER = /착수 전 확인\s*:/;
 const SIMPLE = /착수 전 확인\s*:\s*단순 수정/;
@@ -73,11 +75,15 @@ run(() => {
   const ROOT = root();
   const mark = path.join(stateDir(ROOT), `${id}.planfirst`);
   const ev = String(input.hook_event_name || '');
-  if (ev === 'UserPromptSubmit') { try { fs.unlinkSync(mark); } catch { /* 없음 */ } return; }
+  if (ev === 'UserPromptSubmit') { for (const f of [mark, path.join(stateDir(ROOT), `${id}.edgecases`)]) { try { fs.unlinkSync(f); } catch { /* 없음 */ } } return; }
   if (ev !== 'PreToolUse') return;
   let level = 'warn';
-  try { const kit = require(path.join(ROOT, 'bin', 'kit.js')); level = (kit.resolveModels(ROOT, kit.loadWorkspace(ROOT)).enforce || {}).planFirst || level; } catch { /* 옛 워크스페이스 */ }
-  if (level === 'off' || (level === 'warn' && fs.existsSync(mark))) return;
+  let edge = 'warn';
+  try { const kit = require(path.join(ROOT, 'bin', 'kit.js')); const en = kit.resolveModels(ROOT, kit.loadWorkspace(ROOT)).enforce || {}; level = en.planFirst || level; edge = en.edgeCases || edge; } catch { /* 옛 워크스페이스 */ }
+  const edgeMark = path.join(stateDir(ROOT), `${id}.edgecases`);
+  const planQuiet = level === 'off' || (level === 'warn' && fs.existsSync(mark));
+  const edgeQuiet = edge === 'off' || (edge === 'warn' && fs.existsSync(edgeMark));
+  if (planQuiet && edgeQuiet) return;
   const tool = String(input.tool_name || '');
   const ti = input.tool_input || {};
   let ws;
@@ -100,7 +106,21 @@ run(() => {
     if (LIGHT.test(abs) && changedLines(tool, ti) <= 2) return;
   }
   const shown = headerShown(input.transcript_path);
-  if (shown && judge(shown) === 'ok') return;
+  if (shown && judge(shown) === 'ok') {
+    // 머리말은 통과: 상태 · 돈 · 동시 실행을 바꾸는 작업이면 어긋나는 경우 표를 본다
+    if (edgeQuiet || shown === true || SIMPLE.test(shown)) return;
+    const body = shown.slice(shown.search(HEADER));
+    const verdict = EC.judgePlan(shown);
+    if (!EC.risky(body) || verdict === 'ok' || verdict === 'na') return;
+    const msg = `${verdict === 'empty' ? '「어긋나는 경우:」 표가 비어 있습니다. ' : '상태 · 주문 · 돈 · 동시 실행 · 공유 상태를 바꾸는 작업인데 「어긋나는 경우:」 표가 없습니다. '}`
+      + `착수 전 확인 아래에 \`어긋나는 경우:\` 머리말과 표(상태 | 사건 | 기대 결과 | 근거 ID | 시험 이름)를 적습니다. 사건은 ${EC.EVENTS.join(' · ')} 가운데 이 작업에 해당하는 것을 고르고, 기대 결과는 코드가 아니라 정본(근거 ID)에서 가져옵니다. 시험 이름은 완료 보고 전에 채웁니다. `
+      + '해당하는 경우가 없으면 `어긋나는 경우: 해당 없음 (이유)` 한 줄. 수준 바꾸기: kedovi team-mode enforce edge off|warn|block';
+    if (edge === 'block' || delegate) { if (edge !== 'block') fs.writeFileSync(edgeMark, '1'); deny(msg); return; }
+    fs.writeFileSync(edgeMark, '1');
+    note(msg);
+    return;
+  }
+  if (planQuiet) return;
   const what = (shown
     ? '「착수 전 확인:」 에 목적(왜) · 성공 기준 칸이 없습니다. 맨 앞에 이 변경의 목적과 끝났다고 볼 확인 방법을 적고 사용자 확인을 받습니다. 요청 · 기록으로 채울 수 없으면 interview 스킬로 하나씩 묻습니다. '
     : delegate ? '이번 요청에서 「착수 전 확인:」 없이 코드 수정을 에이전트에게 맡기려 합니다. 맡기기 전에 `착수 전 확인:` 머리말로 목적(왜) · 성공 기준 · 영향 범위 · 공유 상태 · 구조 결정 · 검증 · 시간 예산을 보이고 사용자 확인을 받습니다 (go 스킬 3단계). 요청에 목적 · 성공 기준 · 범위(예: 어떤 조건 · 어떤 화면)가 없으면 추측해 정하지 말고 interview 스킬로 먼저 묻습니다. '

@@ -333,6 +333,32 @@
       "why": "대상(기능 · API · 화면) → 케이스 → 자동 시험을 두 방향으로 대조해 케이스 없는 대상 · 필수 관점 구멍 · 판정을 센다 (코드에 ID 를 못 달아도 대응표 · API 경로로)",
       "cmd": "kedovi cases (틀: docs-site/테스트/)",
       "scope": "워크스페이스"
+    },
+    {
+      "id": "defects-trend",
+      "topic": "수정\\s*(?:비율|커밋)|fix\\s*(?:비율|커밋|가\\s*많)|배포\\s*(?:뒤|후)\\s*(?:수정|버그|결함)|땜질|결함\\s*(?:줄|추이|통계)|또\\s*(?:같은|똑같은)\\s*버그",
+      "say": "구현 뒤 결함 측정",
+      "why": "수정 비율 · 배포 뒤 수정 · 수정이 만든 문제의 수정을 같은 방식으로 재고, 배포 뒤 수정은 결함 기록 초안으로 남긴다",
+      "cmd": "kedovi defects trend (초안: kedovi defects draft --write)",
+      "scope": "워크스페이스"
+    },
+    {
+      "id": "screens-worst",
+      "topic": "(?:긴|큰)\\s*(?:값|숫자|이름).{0,12}(?:깨|잘|넘)|자릿수|(?:좁은|특정)\\s*폭.{0,10}(?:깨|잘|겹)|breakpoint|가로\\s*스크롤이?\\s*(?:생|나)|글자가?\\s*(?:잘|겹)",
+      "when": {"packOn": "screens"},
+      "say": "화면 최악값 검사",
+      "why": "가장 긴 값을 넣고 폭 경계마다 글자 잘림 · 겹침 · 안쪽 가로 스크롤 · 높이 0 을 잰다",
+      "cmd": "kedovi screens worst <화면 ID> (설정: kedovi screens worst --init)",
+      "scope": "워크스페이스"
+    },
+    {
+      "id": "e2e-guard",
+      "topic": "e2e.{0,20}(?:목|mock|흉내|가짜\\s*응답)|(?:목|mock|흉내).{0,12}(?:빠|누락|안\\s*(?:걸|한))|playwright.{0,16}route",
+      "when": {"packOn": "frontend"},
+      "say": "e2e 흉내 응답 누락 검사",
+      "why": "흉내 내지 않은 API 호출이 있으면 그 시험을 실패시키는 Playwright 공통 틀을 넣는다",
+      "cmd": "kedovi e2e guard (남은 시험: kedovi e2e check)",
+      "scope": "코드 repo"
     }
   ]
 }

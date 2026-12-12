@@ -101,6 +101,26 @@
       "default": "외부 API 가정,수명,CI 자원,환경,한도,실데이터 모양,운영 절차,파이프라인,flaky/TZ,문서 신선도",
       "desc": "운영 결함 분류 목록 (쉼표로). 결함 기록 「분류:」 는 이 중 하나여야 한다. kedovi defects report 가 분류별 잠복 · 해소 시간을 낸다"
     },
+    "cases.changedViews": {
+      "default": "",
+      "desc": "바뀐 대상에 꼭 있어야 하는 관점 (쉼표로, kedovi cases check --changed). 비우면 날짜 경계 · 일부 실패 · 동시 실행 · 외부 응답 이상 가운데 관점표에 있는 것. none = 끔"
+    },
+    "defects.deployBranch": {
+      "default": "",
+      "desc": "배포 브랜치 이름 (kedovi defects trend · draft 가 「배포 뒤 수정」 을 가리는 기준). 비우면 deploy · production · release · main · master 중 있는 것"
+    },
+    "defects.onCommit": {
+      "default": "warn",
+      "desc": "수정(fix) 커밋 전에, 고치는 줄을 넣은 커밋이 이미 배포 브랜치에 있으면 결함 기록 초안(kedovi defects draft --write)을 에이전트에게 알린다 (warn = 알리고 진행, off = 끔. Claude Code)"
+    },
+    "hotfile.days": {
+      "default": "14",
+      "desc": "자주 고치는 파일을 가리는 기간(일). 이 기간의 수정(fix) 커밋을 센다"
+    },
+    "hotfile.fixes": {
+      "default": "5",
+      "desc": "자주 고치는 파일로 보는 수정(fix) 커밋 수. 넘는 파일을 고치려 하면 착수 전에 한 번 알린다 (끄기: kedovi team-mode enforce hot off)"
+    },
     "docs.maxKB": {
       "default": "60",
       "desc": "기획 문서 한 개의 크기 상한(KB). kedovi docs build · check 가 넘는 문서를 「문서 점검」 경고로 알린다 (「상태: 동결」 문서는 뺀다)"

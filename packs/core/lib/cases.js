@@ -17,7 +17,9 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 const VERDICTS = ['통과', '실패', '미실행', '해당 없음'];
-const BASE_VIEWS = ['정상', '입력 검증', '권한', '중복 제출', '빈 상태', '대량', '세션', '동시 수정', 'DB 전환 중', '외부 장애'];
+const BASE_VIEWS = ['정상', '입력 검증', '권한', '중복 제출', '빈 상태', '대량', '세션', '동시 수정', 'DB 전환 중', '외부 장애', '날짜 경계', '일부 실패', '동시 실행', '외부 응답 이상'];
+// 바뀐 대상에는 관점표에 없어도 필수로 보는 관점 (배포 뒤에 자주 발견되는 것). 바꾸기: vars.cases.changedViews (쉼표, 'none' = 끔). 기능 · API 대상에만
+const CHANGED_VIEWS = ['날짜 경계', '일부 실패', '동시 실행', '외부 응답 이상'];
 const TEST_FILE = /(^|\/)(tests?|__tests__|androidTest|testing|e2e|cypress|playwright)\/|\.cy\.[jt]sx?$|[._-](test|spec)\.[a-z]+$|[a-z0-9](Test|Tests|IT)\.(java|kt|swift|cs|scala|php)$|[a-z0-9]Spec\.(kt|scala)$|_test\.(go|py|dart)$|(^|\/)test_[^/]*\.py$/;
 const SKIP = new Set(['.git', 'node_modules', '.gradle', '.idea', '.venv', 'venv', '__pycache__', '.next', 'coverage', 'dist']);
 
@@ -31,7 +33,8 @@ function config(ws) {
   const list = (v, d) => String(v === undefined || v === '' ? d : v).split(',').map((x) => x.trim()).filter(Boolean);
   const targets = {};
   for (const kv of list(c.targets, '기능=FN,API=API,화면=SCR')) { const [k, v] = kv.split('='); if (k && v) targets[k.trim()] = v.trim(); }
-  return { ids: list(c.ids, 'TC'), targets, link: new Set(list(c.link, 'spec,map,auto')), onCommit: String(c.onCommit || 'warn') };
+  const cv = String(c.changedViews === undefined ? '' : c.changedViews).trim();
+  return { ids: list(c.ids, 'TC'), targets, link: new Set(list(c.link, 'spec,map,auto')), onCommit: String(c.onCommit || 'warn'), changedViews: cv === 'none' ? [] : cv ? list(cv, '') : CHANGED_VIEWS };
 }
 
 // ───────── md 표 ─────────
@@ -326,4 +329,30 @@ function analyze(ws, opts = {}) {
   };
 }
 
-module.exports = { VERDICTS, BASE_VIEWS, config, tables, readDocs, targetsOf, results, resultsFor, fold, testNameAt, links, analyze };
+/**
+ * 바뀐 대상만 본 구멍 (kedovi cases check --changed). ids = 이번 diff 에 나온 대상 ID.
+ * 반환 { targets = 바뀐 대상, noCase, views = 필수 관점 구멍(관점표의 필수 + 바뀐 대상 필수 관점), backlog = 바뀌지 않은 대상의 밀린 구멍 수 }
+ * 바뀐 대상 필수 관점은 종류가 기능 · API 인 대상에만 본다. 그 관점의 케이스 판정이 「해당 없음 (이유)」 여도 케이스가 있는 것으로 센다
+ */
+function changedHoles(a, ids, ws) {
+  const cfg = config(ws);
+  const set = new Set(ids);
+  const targets = a.targets.filter((t) => set.has(t.id));
+  const noCase = targets.filter((t) => !t.cases.length).map((t) => t.id);
+  const views = a.holes.views.filter((h) => set.has(h.id));
+  const kinds = Object.keys(cfg.targets);
+  const extraKinds = new Set(kinds.filter((k) => /기능|API/i.test(k)));
+  for (const t of targets) {
+    if (!t.cases.length || !extraKinds.has(t.kind)) continue;
+    const mine = a.cases.filter((c) => t.cases.includes(c.id));
+    for (const v of cfg.changedViews) {
+      const table = a.views.find((x) => x.view === v);
+      if (table && /^해당\s*없음/.test(table.kinds[t.kind] || '')) continue; // 관점표가 이 종류에는 해당 없음이라고 정했다
+      if (views.some((h) => h.id === t.id && h.view === v)) continue;
+      if (!mine.some((c) => c.view.split(/[,·]/).map((x) => x.trim()).includes(v))) views.push({ id: t.id, kind: t.kind, view: v });
+    }
+  }
+  return { targets: targets.map((t) => t.id), noCase, views, backlog: { noCase: a.holes.noCase.filter((id) => !set.has(id)).length, views: a.holes.views.filter((h) => !set.has(h.id)).length } };
+}
+
+module.exports = { CHANGED_VIEWS, changedHoles, VERDICTS, BASE_VIEWS, config, tables, readDocs, targetsOf, results, resultsFor, fold, testNameAt, links, analyze };

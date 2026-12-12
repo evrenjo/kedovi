@@ -50,6 +50,14 @@
     "screens.quality": {
       "default": "standard",
       "desc": "화면 품질 점검 수준 (kedovi screens quality): public = 공공 사업(KRDS · KWCAG 2.2 · 전자정부 웹사이트 품질관리 지침 · WCAG 2.2 AA, 브라우저 3종 · 모바일 2종 필수) · standard = 일반 서비스(WCAG 2.2 AA · ISO/IEC 25010 상호작용 능력) · light = 사내 도구(핵심만). 바꾸기: kedovi screens quality-level"
+    },
+    "screens.worst": {
+      "default": "",
+      "desc": "화면 최악값 설정 파일 (가장 긴 값 · 빈 값 · 오류 픽스처 · 선택자별 글자 · 숫자 자릿수). 비우면 워크스페이스의 screens-worst.json. 뼈대: kedovi screens worst --init"
+    },
+    "screens.worstGate": {
+      "default": "warn",
+      "desc": "배포 전(kedovi release) 바뀐 화면의 최악값 검사 결과가 없거나 낡았을 때: warn = 알림, block = 막음, off = 끔"
     }
   }
 }

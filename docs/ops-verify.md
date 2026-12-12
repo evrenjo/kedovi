@@ -147,6 +147,8 @@ PostgreSQL 은 `kedovi extremes add postgres` 가 넣는 SQL 로 만든다 (표�
 | 잠복 | 원인 커밋(또는 발생) 시각부터 발견까지 |
 | 해소 시간 | 발견부터 해소까지 |
 
+배포 뒤 수정은 `kedovi defects draft --write` 가 초안으로 만든다 (왜 못 잡았나 · 같은 모양을 찾은 결과 · 막는 장치 칸). 수정 비율과 배포 뒤 수정 비율은 `kedovi defects trend`. 자세히: [구현 뒤 결함 예방](defect-prevention.md)
+
 ### 시간 예산 월간 집계
 
 시간 예산의 시작 · 늘림 · 끝을 이 PC 의 `.agents/history/budget.jsonl` 에 한 줄씩 남긴다 (커밋하지 않는다). `kedovi budget report [--month YYYY-MM]` 가 끝낸 작업 수 · 예산 초과율 · 1.5배 넘김 · 걸린 시간 중앙값 · 예산 대비 중앙값을 낸다. 끝내지 않고 하루가 지난 예산은 따로 센다.

@@ -498,7 +498,7 @@ function screenIdsOf(ws) {
   const hd = path.join(ws.root, 'handoffs');
   let people = [];
   try { people = fs.readdirSync(hd); } catch { /* 없음 */ }
-  for (const who of people) { try { for (const f of fs.readdirSync(path.join(hd, who, 'screens'))) { const m = /^(.+?)(\.quality|\.quality-design)?\.md$/.exec(f); if (m) ids.add(m[1]); } } catch { /* 폴더 아님 · 화면 없음 */ } }
+  for (const who of people) { try { for (const f of fs.readdirSync(path.join(hd, who, 'screens'))) { const m = /^(.+?)(\.quality|\.quality-design|\.worst)?\.md$/.exec(f); if (m) ids.add(m[1]); } } catch { /* 폴더 아님 · 화면 없음 */ } }
   return [...ids].sort();
 }
 

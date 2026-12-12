@@ -275,8 +275,22 @@ async function verify(ws, r, br) {
     out.check = { cmd, code: c.status, out: lines };
     if (c.status !== 0) reasons.push(`확인 명령 실패 (끝 코드 ${c.status == null ? '시간 초과' : c.status}): ${cmd}`);
   }
+  // 화면 최악값 검사 (screens 팩): 바뀐 화면의 결과가 없거나 낡았으면 알린다. vars.screens.worstGate = block 이면 막는다
+  out.worst = worstGate(ws, r, br);
+  if (out.worst && out.worst.level === 'block' && out.worst.bad.length) reasons.push(`화면 최악값 검사 미통과 ${out.worst.bad.length}개: ${out.worst.bad.slice(0, 5).map((x) => `${x.id} (${x.problem})`).join(' · ')}`);
   out.ok = !reasons.length;
   return out;
+}
+
+/** 배포할 변경(운영 브랜치 뒤 develop)에 든 화면의 최악값 검사 결과 → { level, bad: [{ id, problem }], screens } | null (screens 팩 없음 · 끔) */
+function worstGate(ws, r, br) {
+  const level = String(((ws.vars || {}).screens || {}).worstGate || 'warn');
+  const tool = path.join(ws.root, 'packs', 'screens', 'bin', 'screens-worst.js');
+  if (level === 'off' || !(ws.packs || []).includes('screens') || !fs.existsSync(tool) || !r.dir || !fs.existsSync(r.dir)) return null;
+  const refs = spawnSync('git', ['-C', r.dir, 'for-each-ref', '--format=%(refname:short)', 'refs/remotes', 'refs/heads'], { encoding: 'utf8' }).stdout || '';
+  const base = [`origin/${br.main}`, br.main].find((x) => refs.split('\n').includes(x));
+  const c = spawnSync(process.execPath, [tool, '--check', '--json', '--repo', r.name, ...(base ? ['--base', base] : [])], { cwd: ws.root, encoding: 'utf8', timeout: 60000 });
+  try { const j = JSON.parse(c.stdout); return { level, bad: j.bad || [], screens: j.screens || 0 }; } catch { return null; }
 }
 
 function showVerify(v) {
@@ -286,6 +300,7 @@ function showVerify(v) {
   v.ci.changed.forEach((x) => console.log(`  ✖ CI 설정 바뀜: ${x}`));
   v.ci.unknown.forEach((x) => console.log(`  ⚠ ${x}`));
   if (v.check) { console.log(`  확인 명령: ${v.check.cmd} → ${v.check.code === 0 ? '✔ 통과' : '✖ 실패'}`); v.check.out.forEach((l) => console.log(`      | ${l}`)); }
+  if (v.worst && v.worst.screens) console.log(v.worst.bad.length ? `  ${v.worst.level === 'block' ? '✖' : '⚠'} 화면 최악값 검사: 바뀐 화면 ${v.worst.screens}개 중 ${v.worst.bad.length}개 미통과 (${v.worst.bad.slice(0, 5).map((x) => `${x.id} ${x.problem}`).join(' · ')}). 다시 재기: kedovi screens worst <화면 ID>${v.worst.level === 'block' ? '' : ' (막기: vars.screens.worstGate block)'}` : `  화면 최악값 검사: 바뀐 화면 ${v.worst.screens}개 ✔`);
   console.log(v.ok ? '  → 판정 통과' : `  → 판정 실패: ${v.reasons.join(' · ')}`);
 }
 

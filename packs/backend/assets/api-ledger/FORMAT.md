@@ -33,6 +33,9 @@ YAML 은 블록 맵 · 목록 · 흐름 `{ }` `[ ]` · 따옴표 · 블록 글 `
 | `status` | 예 | `measured`(실측) · `unverified`(미확인) |
 | `checked` · `evidence` · `observed` | measured 면 예 | 확인일(YYYY-MM-DD) · 근거(로그 위치 · 문서 절 · 실측 명령) · 실제로 본 응답 |
 | `worst` | unverified 면 예 | 최악 응답 |
+| `usedBy` | 아니오 | 이 가정을 쓰는 코드 경로 목록. `kedovi apiledger facts` 의 「쓰는 코드」 칸. 실측이 아닌 가정을 쓰는 코드는 리뷰가 안전한 쪽으로 동작하는지 본다 |
+| `source` | 아니오 | `doc` = 문서에만 있고 재 보지 않음 (`status` 는 `unverified`, `evidence` 에 문서 절). 사실 대장에 「문서」 로 보인다 |
+| `basedOn` | 아니오 | 다른 항목의 실측을 근거로 삼았으면 `<api>/<엔드포인트>/<동작>`. 다른 API 의 실측을 `measured` 로 적으면 검사가 알린다 |
 
 시뮬레이터: `measured` → `observed`, `unverified` → `worst`. 실패 주입: 같은 `kind` 동작의 `worst`(없으면 `observed`), 없으면 기본 최악값.
 

@@ -86,5 +86,42 @@ const bad = dx('check');
 assert.strictEqual(bad.status, 1);
 assert.match(bad.stdout, /OPS-2\.md: 분류\(분류:\)가 없다/);
 assert.match(bad.stdout, /OPS-2\.md: 상태가 완료인데 해소 시각/);
+
+// 수정 집계 · 초안 (trend · draft): 배포된 커밋이 원인인 수정만 초안으로, 이미 기록한 것 · 배포 전 수정은 빼고
+{
+  const repo = path.join(ws, 'repos', 'web');
+  fs.mkdirSync(path.join(repo, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(ws, 'workspace.json'), JSON.stringify({ project: { name: 'x' }, repos: [{ name: 'web', kind: 'code' }], packs: ['core'] }));
+  const g = (...a) => spawnSync('git', ['-C', repo, ...a], { encoding: 'utf8' });
+  const commit = (msg, body, file = 'src/price.js') => { fs.writeFileSync(path.join(repo, file), body); g('add', '-A'); g('commit', '-qm', msg); return g('rev-parse', '--short=7', 'HEAD').stdout.trim(); };
+  g('init', '-q', '-b', 'main'); g('config', 'user.email', 't@t'); g('config', 'user.name', 't'); g('config', 'commit.gpgsign', 'false');
+  spawnSync('git', ['-C', ws, 'init', '-q']); spawnSync('git', ['-C', ws, 'config', 'user.name', 'kim']);
+  commit('feat: 가격 표시', 'a\nb\nc\n');
+  g('branch', 'deploy');
+  const fixA = commit('fix: 좁은 폭에서 가격이 잘림', 'a\nB\nc\n');
+  commit('feat: 새 줄', 'a\nB\nc\nd\n');
+  const fixB = commit('fix: 새 줄 값', 'a\nB\nc\nD\n');
+  for (const f of ['OPS-1.md', 'OPS-2.md']) fs.rmSync(path.join(topics, f), { force: true });
+  const tr = dx('trend', '--days', '30');
+  assert.match(tr.stdout, /커밋 4건 중 수정\(fix\) 2건 \(50%\)/);
+  assert.match(tr.stdout, /원인 커밋을 찾은 2건 기준: 배포 뒤 수정 1건 \(50%\) · 수정이 만든 문제의 수정 0건/);
+  assert.match(tr.stdout, /\| 화면 배치 \| 1 \| 1 \|/);
+  assert.match(tr.stdout, /결함 기록: 같은 기간 0건 \(배포 뒤 수정 1건보다 적다/);
+  assert.strictEqual(JSON.parse(dx('trend', '--days', '30', '--json').stdout).afterDeploy, 1);
+  const dr = dx('draft', '--days', '30');
+  assert.match(dr.stdout, new RegExp(`결함 기록이 없는 것 1건[\\s\\S]*web@${fixA}`));
+  assert.doesNotMatch(dr.stdout, new RegExp(fixB), '배포 전 커밋이 원인인 수정은 초안을 만들지 않는다');
+  assert.ok(!fs.existsSync(path.join(topics, `결함-web-${fixA}.md`)), '--write 없이는 쓰지 않는다');
+  dx('draft', '--days', '30', '--write');
+  const draft = fs.readFileSync(path.join(topics, `결함-web-${fixA}.md`), 'utf8');
+  assert.match(draft, /종류: 운영 결함\n분류: 화면 배치\n/);
+  assert.match(draft, /^초안: 자동/m);
+  assert.deepStrictEqual(D.draftGaps(draft), D.DRAFT_SECTIONS);
+  assert.strictEqual(dx('check').status, 0, '진행 중 초안은 검사를 통과한다');
+  assert.match(dx('draft', '--days', '30').stdout, /결함 기록이 없는 것이 없습니다/, '이미 기록한 수정은 다시 내지 않는다');
+  fs.writeFileSync(path.join(topics, `결함-web-${fixA}.md`), draft.replace('상태: 진행 중', '상태: 완료'));
+  assert.match(dx('check').stdout, /자동 초안인데 안 채운 절이 있다: 왜 못 잡았나/);
+  assert.match(dx('trend', '--days', '30').stdout, /결함 기록: 같은 기간 1건/);
+}
 fs.rmSync(ws, { recursive: true, force: true });
 console.log('defects.test.js ok');

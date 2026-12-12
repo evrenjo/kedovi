@@ -117,6 +117,21 @@ function check(ledger, opts = {}) {
           if (b.worst == null) err(bk, 'unverified 는 worst(최악 응답) 가 있어야 합니다: 시뮬레이터가 그것으로 응답한다');
         }
         for (const f of ['observed', 'worst']) if (b[f] != null) for (const m of responseProblems(b[f], f)) err(bk, m);
+        // 사실 대장 칸: usedBy(이 가정을 쓰는 코드) · source(doc = 문서에만 있음) · basedOn(다른 항목의 실측을 근거로 삼음)
+        if (b.usedBy != null && !(Array.isArray(b.usedBy) && b.usedBy.every((x) => typeof x === 'string' && x))) err(bk, 'usedBy 는 이 가정을 쓰는 코드 경로 목록 (예: [src/quote/client.ts])');
+        if (b.source != null && b.source !== 'doc') err(bk, 'source 는 doc (문서에만 있고 재 보지 않음) 만 씁니다');
+        if (b.source === 'doc' && b.status === 'measured') err(bk, 'source: doc 는 문서로만 확인한 것이다: status 를 unverified 로 두고, 재 본 뒤 measured 로 바꾼다');
+        if (b.source === 'doc' && !b.evidence) err(bk, 'source: doc 는 evidence(문서 주소 · 절) 가 있어야 합니다');
+        if (b.basedOn != null) {
+          const other = String(b.basedOn).split('/')[0];
+          if (typeof b.basedOn !== 'string' || !b.basedOn.includes('/')) err(bk, 'basedOn 은 <api>/<엔드포인트>/<동작>');
+          else if (other !== api.id && b.status === 'measured') warn(bk, `다른 API(${other})의 실측을 이 API 의 실측으로 적었습니다: 같은 회사 API 라도 동작이 다를 수 있다. 이 API 에서 재 보기 전에는 unverified 로 둔다`);
+        }
+        if (b.status === 'measured' && b.basedOn == null) {
+          const named = [...apiIds, ...(Array.isArray(ledger.apis) ? ledger.apis.map((x) => isObj(x) && x.id).filter(Boolean) : [])].filter((id, i, arr) => arr.indexOf(id) === i && id !== api.id && String(id).length >= 3);
+          const hit = named.find((id) => new RegExp(`(^|[^\\w-])${String(id).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^\\w-]|$)`).test(String(b.evidence || '')));
+          if (hit) warn(bk, `근거(evidence)가 다른 API(${hit})를 가리킵니다: 그 API 의 실측을 일반화한 것이면 unverified 로 두고 basedOn 에 적는다`);
+        }
       }
     }
   }
@@ -176,4 +191,20 @@ function coverage(ledger, covered) {
   };
 }
 
-module.exports = { STATUS, FAULT_KINDS, KINDS, RESPONSE_KEYS, load, check, endpoints, scenarios, faults, coverage, responseProblems, dateOf };
+/**
+ * 사실 대장: 동작마다 한 줄. [{ key, what, state(실측 · 문서 · 미확인), checked, usedBy: [], basedOn }]
+ * 미확인 · 문서 상태의 가정을 쓰는 코드(usedBy)는 리뷰가 안전한 쪽으로 동작하는지 본다
+ */
+function facts(ledger) {
+  const out = [];
+  for (const e of endpoints(ledger)) {
+    for (const b of Array.isArray(e.ep.behaviors) ? e.ep.behaviors : []) {
+      if (!isObj(b) || !b.id) continue;
+      const state = b.status === 'measured' ? '실측' : b.source === 'doc' ? '문서' : '미확인';
+      out.push({ key: `${e.key}/${b.id}`, what: b.what || '', state, checked: b.checked || '', usedBy: Array.isArray(b.usedBy) ? b.usedBy.filter((x) => typeof x === 'string') : [], basedOn: b.basedOn || '' });
+    }
+  }
+  return out;
+}
+
+module.exports = { facts, STATUS, FAULT_KINDS, KINDS, RESPONSE_KEYS, load, check, endpoints, scenarios, faults, coverage, responseProblems, dateOf };

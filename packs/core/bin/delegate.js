@@ -55,7 +55,7 @@ function roleBody(role) {
 }
 
 // 리뷰 위임에 늘 붙이는 블로커 기준 (역할 정의를 project 팩이 덮어도 남는다)
-const REVIEW_BAR = '**블로커 기준**: 블로커는 실제로 틀리는 입력 · 경로를 댈 수 있는 것만이다. 사용자가 보는 틀린 결과 · 화면, 잘못 저장 · 전송되는 데이터(주문 · 결제 · 계좌 같은 상태 포함), 보안 문제. 일어나는 경로를 대지 못하는 이론적인 경쟁 조건 · 가정한 시나리오, 요청 범위 밖의 구조 개선은 권장 이하로 둔다. 회귀는 머리로 판정하지 않는다: 지시서의 검사 결과를 근거로 하고, 검사가 덮지 않는 갈래는 「검사로 확인 필요: <무엇>」 으로 적는다.';
+const REVIEW_BAR = '**블로커 기준**: 블로커는 실제로 틀리는 입력 · 경로를 댈 수 있는 것만이다. 사용자가 보는 틀린 결과 · 화면, 잘못 저장 · 전송되는 데이터(주문 · 결제 · 계좌 같은 상태 포함), 보안 문제. 일어나는 경로를 대지 못하는 이론적인 경쟁 조건 · 가정한 시나리오, 요청 범위 밖의 구조 개선은 권장 이하로 둔다. 회귀는 머리로 판정하지 않는다: 지시서의 검사 결과를 근거로 하고, 검사가 덮지 않는 갈래는 「검사로 확인 필요: <무엇>」 으로 적는다. **시험 기대값**: 바뀌거나 새로 생긴 시험이 잘못된 동작을 정답으로 굳혔는지 본다. 기대값을 정본(기획 ID · 결정 기록 · 어긋나는 경우 표)과 대조하고, 코드 동작을 베낀 기대값 · 근거 없는 기대값은 「기대값 근거 확인 필요: <시험 이름>」 으로 적는다. 돈 · 주문 · 안전 경로에서 정본과 다른 기대값은 블로커다.';
 
 function buildPrompt({ role, mode, task, to, prior }) {
   const body = roleBody(role);
@@ -292,6 +292,17 @@ function start() {
     const ids = screenGapIds(ROOT, task);
     const block = screenBlock(ROOT, ids, REVIEW_ROLE.test(job.role) ? 'review' : 'implement');
     if (block) { task = `${task.replace(/\s+$/, '')}\n\n${block}\n`; console.log(`ℹ 화면 정본 대조 블록을 지시서에 넣었습니다: ${ids.join(' · ')}`); }
+  }
+  // 리뷰면: 실측이 아닌 외부 API 가정 가운데 쓰는 코드가 이번에 바뀐 것을 지시서에 넣는다 (backend 팩의 사실 대장)
+  if (REVIEW_ROLE.test(job.role)) {
+    try {
+      const tool = path.join(ROOT, 'packs', 'backend', 'bin', 'apiledger.js');
+      if (fs.existsSync(tool)) {
+        const out = spawnSync(process.execPath, [tool, 'facts', '--unverified', '--changed', '--json'], { cwd: ROOT, encoding: 'utf8', timeout: 15000 });
+        const rows = (JSON.parse(out.stdout || '{}').ledgers || []).flatMap((l) => l.facts.map((f) => `- ${l.repo ? `${l.repo} ` : ''}${f.key} (${f.state}): ${f.what} → ${f.changed.join(', ')}`));
+        if (rows.length) { task = `${task.replace(/\s+$/, '')}\n\n**미확인 외부 API 가정을 쓰는 바뀐 코드**: 아래 가정은 실측이 아니다. 그 코드가 가정이 틀려도 안전한 쪽(거절 · 재조회 · 보수적 값)으로 동작하는지 본다.\n${rows.slice(0, 20).join('\n')}\n`; console.log(`ℹ 미확인 외부 API 가정 ${rows.length}개를 지시서에 넣었습니다 (kedovi apiledger facts --unverified --changed)`); }
+      }
+    } catch { /* 대장 없음 · 읽지 못함: 지시서는 그대로 */ }
   }
   const prior = priorReviews(job.role, job.scope);
   const rv = reviewVars();

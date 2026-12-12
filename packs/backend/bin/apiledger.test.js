@@ -262,6 +262,52 @@ module.exports = {
   assert.match(r.stdout + r.stderr, /p\/item\/order 의 기대가 expectations\.cjs behaviors 에 없다/);
 });
 
+// ── 사실 대장 ──
+it('사실 대장: 상태 · 쓰는 코드 · 일반화 경고 (걸려야 할 것 · 걸리면 안 될 것)', () => {
+  const yaml = [
+    'version: 1', 'apis:',
+    '  - id: quote', '    endpoints:', '      - id: price', '        path: /v1/price', '        timeoutMs: 500', '        behaviors:',
+    '          - id: empty', '            what: 장 마감 뒤 빈 목록', '            status: measured', '            checked: 2026-12-01', '            evidence: order API 로그에서 봄', '            observed: { status: 200, body: "[]" }',
+    '          - id: slow', '            what: 느린 응답', '            status: measured', '            checked: 2026-12-01', '            evidence: 실측 명령', '            observed: { status: 200 }', '            basedOn: order/list/slow',
+    '          - id: limit', '            what: 문서상 초당 5회', '            status: unverified', '            source: doc', '            evidence: 개발 문서 3.2절', '            worst: { status: 429 }', '            usedBy: [src/quote/client.ts]',
+    '          - id: ok', '            what: 정상 응답 모양', '            status: measured', '            checked: 2026-12-01', '            evidence: quote 실측 명령', '            observed: { status: 200 }', '            usedBy: [src/quote/parse.ts]',
+    '          - id: order', '            what: 정렬 순서 모름', '            status: unverified', '            worst: { status: 200, body: "[]" }',
+    '  - id: order', '    endpoints:', '      - id: list', '        path: /v1/orders', '        timeoutMs: 500', '',
+  ].join('\n');
+  const ledger = L.load(yaml);
+  const r = L.check(ledger, { today: new Date('2026-12-12T00:00:00Z') });
+  assert.deepStrictEqual(r.errors, []);
+  const gen = r.warnings.filter((w) => /다른 API/.test(w.msg)).map((w) => w.key);
+  assert.deepStrictEqual(gen, ['quote/price/empty', 'quote/price/slow'], '다른 API 의 실측을 옮겨 적은 두 곳만');
+  assert.deepStrictEqual(L.facts(ledger).map((f) => `${f.key.split('/').pop()}=${f.state}`), ['empty=실측', 'slow=실측', 'limit=문서', 'ok=실측', 'order=미확인']);
+  // 형식 오류
+  const bad = L.load(yaml.replace('source: doc', 'source: guess').replace('usedBy: [src/quote/parse.ts]', 'usedBy: src/quote/parse.ts'));
+  const msgs = L.check(bad, { today: new Date('2026-12-12T00:00:00Z') }).errors.map((e) => e.msg).join('\n');
+  assert.match(msgs, /source 는 doc/);
+  assert.match(msgs, /usedBy 는 이 가정을 쓰는 코드 경로 목록/);
+  assert.match(L.check(L.load(yaml.replace('            status: unverified\n            source: doc', '            status: measured\n            checked: 2026-12-01\n            observed: { status: 429 }\n            source: doc')), { today: new Date('2026-12-12T00:00:00Z') }).errors.map((e) => e.msg).join('\n'), /문서로만 확인한 것/);
+  // 명령
+  const dir = tmp();
+  const f = path.join(dir, 'api-ledger.yaml');
+  put(f, yaml);
+  let out = run(dir, ['facts', '--file', f]).stdout;
+  assert.match(out, /가정 5개 \(실측 3 · 문서 1 · 미확인 1\)/);
+  assert.match(out, /\| quote\/price\/limit: 문서상 초당 5회 \| 문서 \| - \| src\/quote\/client\.ts \|/);
+  assert.match(out, /실측이 아닌 가정을 쓰는 코드 1곳/);
+  out = run(dir, ['facts', '--file', f, '--unverified']).stdout;
+  assert.match(out, /가정 2개/);
+  assert.doesNotMatch(out, /quote\/price\/ok/);
+  // 쓰는 코드가 이번에 바뀐 것만
+  const git = (...x) => spawnSync('git', ['-C', dir, ...x], { encoding: 'utf8' });
+  git('init', '-q'); git('config', 'user.email', 't@t'); git('config', 'user.name', 't'); git('config', 'commit.gpgsign', 'false');
+  put(path.join(dir, 'src/quote/client.ts'), 'a\n'); put(path.join(dir, 'src/quote/parse.ts'), 'a\n');
+  git('add', '-A'); git('commit', '-qm', 'init');
+  assert.match(run(dir, ['facts', '--file', f, '--changed']).stdout, /가정 0개/);
+  put(path.join(dir, 'src/quote/client.ts'), 'b\n');
+  const ch = JSON.parse(run(dir, ['facts', '--file', f, '--changed', '--json']).stdout).ledgers[0].facts;
+  assert.deepStrictEqual(ch.map((x) => x.key), ['quote/price/limit']);
+});
+
 (async () => {
   let failed = 0;
   for (const [name, fn] of cases) {

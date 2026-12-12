@@ -74,6 +74,24 @@ try {
   git(ws, 'add', 'docs-site'); git(ws, 'commit', '-qm', 'docs');
   fs.appendFileSync(path.join(ws, 'docs-site/기능/주문.md'), '| API-ORD-004 | 주문 고치기 |\n');
   assert.match(cli('new').stdout, /케이스 없는 바뀐 대상 1개: API-ORD-004/);
+  // 바뀐 대상만 (check --changed): 걸려야 할 것 = 바뀐 대상의 케이스 없음 · 필수 관점 구멍, 걸리면 안 될 것 = 바뀌지 않은 대상의 밀린 구멍 (수만 보인다)
+  const ch = cli('check', '--changed');
+  assert.match(ch.stdout, /바뀐 대상 1개: API-ORD-004/);
+  assert.match(ch.stdout, /케이스 없는 바뀐 대상 1개/);
+  assert.match(ch.stdout, /밀린 구멍 \(막지 않음\): 케이스 없는 대상 2개/);
+  assert.doesNotMatch(ch.stdout, /API-ORD-003|FN-ORD-001/, '바뀌지 않은 대상은 이름을 대지 않는다');
+  assert.strictEqual(ch.status, 0);
+  assert.strictEqual(cli('check', '--changed', '--strict').status, 1);
+  const a2 = C.analyze(W);
+  const h1 = C.changedHoles(a2, ['API-ORD-001'], W);
+  assert.deepStrictEqual(h1.noCase, []);
+  for (const v of C.CHANGED_VIEWS) assert.ok(h1.views.some((x) => x.id === 'API-ORD-001' && x.view === v), `바뀐 API 는 ${v} 관점이 필수`);
+  assert.ok(!h1.views.some((x) => x.id !== 'API-ORD-001'), '바뀌지 않은 대상의 관점 구멍은 넣지 않는다');
+  // 관점표에 없는 관점도 바뀐 대상에는 필수로 본다 (옛 워크스페이스의 관점표). none 이면 끈다
+  assert.ok(C.changedHoles(a2, ['API-ORD-001'], { ...W, vars: { cases: { changedViews: '표에 없는 관점' } } }).views.some((x) => x.view === '표에 없는 관점'));
+  assert.ok(!C.changedHoles(a2, ['API-ORD-001'], { ...W, vars: { cases: { changedViews: 'none' } } }).views.some((x) => x.view === '표에 없는 관점'));
+  assert.ok(!C.changedHoles(a2, ['SCR-ORD-01'], { ...W, vars: { cases: { changedViews: '표에 없는 관점' } } }).views.some((x) => x.view === '표에 없는 관점'), '화면 대상에는 더하지 않는다');
+  assert.deepStrictEqual(C.changedHoles(a2, [], W).targets, [], '바뀐 것이 없으면 대상도 없다');
   // 판정 말
   assert.deepStrictEqual(C.VERDICTS, ['통과', '실패', '미실행', '해당 없음']);
   console.log('cases ok');

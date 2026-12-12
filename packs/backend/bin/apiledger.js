@@ -7,6 +7,9 @@
  *   kedovi apiledger check [--repo R | --file 장부] [--stale-days N] [--covered covered.json] [--strict] [--json]
  *       형식 · 미확인(unverified) 목록 · 확인일이 오래된 것 · timeout 근거 · 시험이 장부 항목을 다 다루는지(.api-ledger/covered.json).
  *       형식 오류면 exit 1, --strict 면 오래된 확인일 · 시험이 안 다룬 항목도 exit 1
+ *   kedovi apiledger facts [--repo R | --file 장부] [--unverified] [--changed] [--json]
+ *       사실 대장: 가정 · 상태(실측 · 문서 · 미확인) · 확인일 · 쓰는 코드(usedBy). --unverified = 실측이 아닌 것만,
+ *       --changed = 쓰는 코드가 이번에 바뀐 것만 (리뷰가 안전한 쪽으로 동작하는지 볼 목록)
  *
  * Node 기본 모듈만 쓴다. 팩 폴더는 KEDOVI_APILEDGER_PACKS 로 바꿀 수 있다 (시험용).
  */
@@ -28,6 +31,7 @@ const USAGE = [
   '사용법',
   '  kedovi apiledger add node|python|java [--repo R] [--dir 모듈] [--dry-run] [--json]   장부 · 시뮬레이터 · 대조 시험 · 실패 주입 · CI 작업을 repo 에',
   '  kedovi apiledger check [--repo R | --file 장부] [--stale-days N] [--covered 파일] [--strict] [--json]   형식 · 미확인 · 오래된 확인일 · timeout 근거 · 시험 대조',
+  '  kedovi apiledger facts [--repo R | --file 장부] [--unverified] [--changed] [--json]   사실 대장: 가정 · 상태(실측 · 문서 · 미확인) · 확인일 · 쓰는 코드',
 ].join('\n');
 
 function parse(argv) {
@@ -36,7 +40,7 @@ function parse(argv) {
     const x = argv[i];
     if (x.startsWith('--')) {
       const k = x.slice(2);
-      if (['dry-run', 'json', 'help', 'strict'].includes(k)) a[k] = true;
+      if (['dry-run', 'json', 'help', 'strict', 'unverified', 'changed'].includes(k)) a[k] = true;
       else a[k] = argv[++i];
     } else a._.push(x);
   }
@@ -198,14 +202,56 @@ function cmdCheck(ws, a) {
   return fail ? 1 : 0;
 }
 
+/** 장부가 있는 repo 에서 이번에 바뀐 파일 (커밋 안 한 것 + push 안 한 커밋) */
+function changedFiles(dir) {
+  const { execFileSync } = require('child_process');
+  const git = (...x) => { try { return execFileSync('git', ['-C', dir, '-c', 'core.quotePath=false', ...x], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return ''; } };
+  const remote = git('for-each-ref', '--count=1', '--format=%(refname)', 'refs/remotes').trim();
+  const out = `${git('diff', '--name-only', 'HEAD')}\n${git('ls-files', '--others', '--exclude-standard')}\n${remote ? git('log', '--name-only', '--format=', 'HEAD', '--not', '--remotes') : ''}`;
+  return [...new Set(out.split('\n').map((x) => x.trim()).filter(Boolean))];
+}
+
+function cmdFacts(ws, a) {
+  let list;
+  try { list = targets(ws, a); } catch (e) { console.error(`✖ ${e.message}`); return 1; }
+  const results = [];
+  for (const t of list) {
+    let ledger;
+    try { ledger = L.load(fs.readFileSync(t.file, 'utf8')); } catch (e) { console.error(`✖ ${t.file}: 읽지 못함 (${e.message})`); return 1; }
+    let rows = L.facts(ledger);
+    if (a.unverified) rows = rows.filter((f) => f.state !== '실측');
+    if (a.changed) {
+      const changed = changedFiles(path.dirname(t.file));
+      const hit = (p) => changed.some((c) => c === p || c.endsWith(`/${p}`) || p.endsWith(`/${c}`));
+      rows = rows.map((f) => ({ ...f, changed: f.usedBy.filter(hit) })).filter((f) => f.changed.length);
+    }
+    results.push({ repo: t.repo, file: t.file, facts: rows });
+  }
+  if (a.json) { console.log(JSON.stringify({ ledgers: results }, null, 2)); return 0; }
+  if (!list.length) { console.log('외부 API 장부가 없습니다. 만들기: kedovi apiledger add node|python|java'); return 0; }
+  const cell = (x) => String(x || '').replace(/\|/g, '\\|');
+  for (const r of results) {
+    const n = (st) => r.facts.filter((f) => f.state === st).length;
+    console.log(`${r.repo ? `${r.repo}: ` : ''}${path.basename(r.file)} · 가정 ${r.facts.length}개 (실측 ${n('실측')} · 문서 ${n('문서')} · 미확인 ${n('미확인')})${a.changed ? ' · 쓰는 코드가 이번에 바뀐 것만' : ''}`);
+    if (!r.facts.length) continue;
+    console.log('| 가정 | 상태 | 확인일 | 쓰는 코드 |\n|---|---|---|---|');
+    for (const f of r.facts) console.log(`| ${cell(f.key)}: ${cell(f.what)}${f.basedOn ? ` (근거: ${cell(f.basedOn)})` : ''} | ${f.state} | ${f.checked || '-'} | ${cell((a.changed ? f.changed : f.usedBy).join(', ')) || '-'} |`);
+    const risky = r.facts.filter((f) => f.state !== '실측' && f.usedBy.length);
+    if (risky.length) console.log(`  ⚠ 실측이 아닌 가정을 쓰는 코드 ${risky.length}곳: 그 코드가 안전한 쪽(거절 · 재조회 · 보수적 값)으로 동작하는지 리뷰에서 본다`);
+  }
+  return 0;
+}
+
 function main(argv) {
   const a = parse(argv);
   const sub = a._[0];
   if (a.help || !sub) { console.log(USAGE); return sub || a.help ? 0 : 2; }
   if (sub === 'check' && a.file) return cmdCheck({ vars: {}, repos: [] }, a);
+  if (sub === 'facts' && a.file) return cmdFacts({ vars: {}, repos: [] }, a);
   const ws = require('../../core/lib/workspace').load();
   if (sub === 'add') return cmdAdd(ws, a);
   if (sub === 'check') return cmdCheck(ws, a);
+  if (sub === 'facts') return cmdFacts(ws, a);
   console.error(`모르는 명령: ${sub}\n${USAGE}`);
   return 2;
 }

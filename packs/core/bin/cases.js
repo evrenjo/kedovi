@@ -3,6 +3,8 @@
 /*
  * 명령
  *   (없음) · check [--all] [--strict]   요약 + 구멍: 케이스 없는 대상 · 필수 관점 구멍 · 시험과 잇지 못한 케이스 · 실패 케이스 · 기획에 없는 근거 ID
+ *   check --changed [--strict]        이번에 바뀐 대상(커밋 안 한 것 · push 안 한 것)만: 케이스 없음 · 필수 관점 구멍. 밀린 구멍은 수만 보이고 막지 않는다.
+ *                                     바뀐 기능 · API 는 날짜 경계 · 일부 실패 · 동시 실행 · 외부 응답 이상 관점도 필수 (vars.cases.changedViews, none = 끔)
  *   md                                추적표 (대상 → 케이스 → 시험 → 판정). 문서로 두려면 > docs-site/테스트/추적표.md
  *   list [--verdict 실패|미실행|통과|해당 없음]   케이스 목록
  *   new [--quiet]                     바뀐 대상(커밋 안 한 것 · push 안 한 것) 중 케이스 없는 것 (커밋 전 알림이 쓴다)
@@ -54,10 +56,10 @@ function md(a) {
   console.log(['# 시험 추적표', '', `> 생성: kedovi cases md. 손으로 고치지 않는다. 판정 = 통과 · 실패 · 미실행 · 해당 없음 (건너뛴 시험 · 결과 없음은 미실행)`, '', `케이스 ${a.cases.length}건 · 통과 ${a.counts['통과']} · 실패 ${a.counts['실패']} · 미실행 ${a.counts['미실행']} · 해당 없음 ${a.counts['해당 없음']} · 케이스 없는 대상 ${a.holes.noCase.length}개`, '', '| 대상 | 종류 | 케이스 | 관점 | 자동 시험 | 판정 |', '|---|---|---|---|---|---|', ...rows, ''].join('\n'));
 }
 
-/** 바뀐 대상: 기획 문서 · 코드 repo 의 커밋 안 한 것 + push 안 한 커밋에서 정의 · 표시된 대상 ID 중 케이스 없는 것 */
-function changedTargets(a) {
+/** 바뀐 대상 ID: 기획 문서 · 코드 repo 의 커밋 안 한 것 + push 안 한 커밋에서 정의 · 표시된 대상 ID */
+function changedIds(a) {
   const pre = Object.values(a.config.targets);
-  if (!pre.length) return [];
+  if (!pre.length) return new Set();
   const re = new RegExp(`\\b(?:${pre.join('|')})-[A-Z0-9][A-Z0-9-]*\\b`, 'g');
   const dirs = [];
   try { for (const d of require('../lib/site').docSources(ws)) dirs.push(d.dir); } catch { /* 없음 */ }
@@ -72,7 +74,25 @@ function changedTargets(a) {
       try { for (const [id] of fs.readFileSync(path.join(d, f), 'utf8').matchAll(re)) ids.add(id); } catch { /* 못 읽음 */ }
     }
   }
+  return ids;
+}
+
+/** 바뀐 대상 중 케이스 없는 것 */
+function changedTargets(a) {
+  const ids = changedIds(a);
   return a.targets.filter((t) => ids.has(t.id) && !t.cases.length).map((t) => t.id);
+}
+
+/** check --changed: 바뀐 대상의 구멍만 세고, 밀린 구멍은 수만 보인다 */
+function checkChanged(a) {
+  const h = C.changedHoles(a, [...changedIds(a)], ws);
+  if (has('json')) { console.log(JSON.stringify(h, null, 1)); return h.noCase.length + h.views.length; }
+  console.log(`바뀐 대상 ${h.targets.length}개${h.targets.length ? `: ${many(h.targets, 12).join(', ')}` : ' (커밋 안 한 것 · push 안 한 커밋 기준)'}`);
+  if (h.noCase.length) { console.log(`⚠ 케이스 없는 바뀐 대상 ${h.noCase.length}개:`); for (const id of many(h.noCase, 20)) console.log(`  ${id}`); }
+  if (h.views.length) { console.log(`⚠ 바뀐 대상의 필수 관점에 케이스 없음 ${h.views.length}곳:`); for (const v of many(h.views, 20)) console.log(typeof v === 'string' ? `  ${v}` : `  ${v.id} × ${v.view}`); console.log('  그 관점이 이 대상에 맞지 않으면 케이스 행을 두고 판정에 「해당 없음 (이유)」 를 적는다'); }
+  if (!h.noCase.length && !h.views.length) console.log('✔ 바뀐 대상에 구멍 없음');
+  if (h.backlog.noCase || h.backlog.views) console.log(`  밀린 구멍 (막지 않음): 케이스 없는 대상 ${h.backlog.noCase}개 · 필수 관점 ${h.backlog.views}곳. 보기: kedovi cases check`);
+  return h.noCase.length + h.views.length;
 }
 
 try {
@@ -84,6 +104,7 @@ try {
     console.log(`⚠ 케이스 없는 바뀐 대상 ${list.length}개: ${list.slice(0, 12).join(', ')}${list.length > 12 ? ` 외 ${list.length - 12}개` : ''}`);
     process.exit(has('strict') ? 1 : 0);
   }
+  if (cmd === 'check' && has('changed')) { const n = checkChanged(a); process.exit(n && has('strict') ? 1 : 0); }
   if (has('json')) { console.log(JSON.stringify(a, null, 1)); process.exit(0); }
   if (cmd === 'md') { md(a); process.exit(0); }
   if (cmd === 'list') {
@@ -92,7 +113,7 @@ try {
     for (const c of a.cases.filter((x) => !v || x.verdict === v)) console.log(`${c.id}  ${c.verdict.padEnd(5)}  ${c.title}${c.view ? ` · ${c.view}` : ''}${c.layer ? ` · ${c.layer}` : ''}  (${c.why}${c.links.length ? `: ${c.links.map((l) => l.test).slice(0, 2).join(', ')}` : ''})`);
     process.exit(0);
   }
-  if (cmd !== 'check') throw new Error('사용법: kedovi cases [check|md|list|new] [--all] [--strict] [--json]');
+  if (cmd !== 'check') throw new Error('사용법: kedovi cases [check [--changed]|md|list|new] [--all] [--strict] [--json]');
   const bad = check(a);
   if (bad && has('strict')) process.exitCode = 1;
 } catch (e) {
