@@ -80,12 +80,34 @@ function fit(text: string, columns: number): string {
 let seen = ''
 
 
+// 목록 자리는 세션이 시작한 폴더(워크스페이스) 기준으로 한 번 정한다.
+// 상대 경로는 「지금 작업 폴더」 기준이라, 에이전트가 셸에서 repo 로 cd 하면 목록이 없는 것으로 보인다.
+let base = ''
+
+async function dirOf($: EngineInterface): Promise<string> {
+  if (base === '') {
+    try {
+      base = `${(await $.session.root()).replace(/\/+$/, '')}/${DIR}`
+    } catch {
+      return DIR
+    }
+  }
+
+  return base
+}
+
 async function refresh($: EngineInterface): Promise<void> {
+  const dir = await dirOf($)
   let entries: { name: string; kind: string; size: number; mtimeMs: number }[] = []
 
   try {
-    entries = await $.fs.list(DIR)
+    entries = await $.fs.list(dir)
   } catch {
+    // 잠깐 못 읽은 것일 수 있다. 이미 보여 주던 목록은 지우지 않는다.
+    if (seen !== '' && seen !== 'none') {
+      return
+    }
+
     entries = []
   }
 
@@ -102,7 +124,7 @@ async function refresh($: EngineInterface): Promise<void> {
 
   if (newest) {
     try {
-      const text: string = await $.fs.read(`${DIR}/${newest.name}`)
+      const text: string = await $.fs.read(`${dir}/${newest.name}`)
       next = { file: newest.name, rows: parse(text) }
     } catch {
       return

@@ -33,12 +33,17 @@ test('패널이 열린 업무만 보여 주고 끝난 요청은 숨긴다', asyn
   on('ui.status', () => ({ value: undefined }))
   on('clock.every', () => ({ value: undefined }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
-  on('fs.list', () => ({
-    value: [
-      { name: 'me.md', kind: 'file', size: FILE.length, mtimeMs: 1, isLink: false },
-    ],
+  // 작업 폴더가 repo 로 옮겨 가도 목록 자리는 세션이 시작한 폴더 기준이다
+  on('session.root', () => ({ value: '/ws' }))
+  on('fs.list', (_, e) => ({
+    value:
+      e.path === '/ws/.agents/requests'
+        ? [{ name: 'me.md', kind: 'file', size: FILE.length, mtimeMs: 1, isLink: false }]
+        : [],
   }))
-  on('fs.read', () => ({ value: FILE }))
+  on('fs.read', (_, e) => ({
+    value: e.path === '/ws/.agents/requests/me.md' ? FILE : '',
+  }))
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
 
