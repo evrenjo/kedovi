@@ -3998,8 +3998,13 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
     const sample = ['<h1 className="font-extrabold">x</h1> {/* slop-ok */}', '{a !== b && <b>x</b>}', '<p className="mt-[16px] mt-[13px] uppercase tracking-widest">합계</p>', '<span>완료 ✅</span>'].join('\n');
     const ids = U.scanText(sample, 'a.tsx').map((h) => `${h.line}:${h.id}`).join(',');
     const scanOk = ids === '3:odd-spacing,3:shouty-label,4:emoji' && !U.scanText('<span>✅</span>', 'a.ts').length;
+    // 선택 상자 화살표: 여백을 준 select 에 기본 화살표를 그대로 두면 걸리고, 화살표를 끄거나 여백이 없으면 안 걸린다
+    const sel = (s, f = 'a.html') => U.scanText(s, f).filter((h) => h.id === 'select-arrow').map((h) => h.line).join(',');
+    const selHit = sel('a{}\nselect, input {\n padding: 0 16px;\n}') === '2' && sel('<div>\n<select className="h-10 px-4 border">', 'a.tsx') === '2' && sel('.field{padding:0 12px}\n<select class="field">') === '1';
+    const selPass = !sel('select{padding:0 40px 0 16px;appearance:none}') && !sel('select{padding:0 16px}\n.f select{appearance:none}') && !sel('select{width:100%}\n<select>')
+      && !sel('.selected{padding:16px}\n.x{user-select:none;padding:16px}') && !sel('<select className="px-4 appearance-none">', 'a.tsx') && !sel('/* slop-ok 기본 모양 */\nselect{padding:0 16px}');
     const rule15 = /AI 티 없는 화면/.test(agentsMd) && /15-ai-look/.test(agentsMd);
-    record('AI 티 없는 화면 (screens slop · 커밋 훅 · 토큰 지시서 · 상시 목록)', slopHook && slopDocs && implNoTok && implTok && slopOff && scanOk && rule15,
+    record('AI 티 없는 화면 (screens slop · 커밋 훅 · 토큰 지시서 · 상시 목록)', slopHook && slopDocs && implNoTok && implTok && slopOff && scanOk && selHit && selPass && rule15,
       `코드 repo 알림 ${slopHook} · 기획 repo prototype 만 ${slopDocs} · 토큰 없음 안내 ${implNoTok} · 토큰 줄 ${implTok} · 끄기 ${slopOff} · 검사 ${scanOk} (${ids}) · 작업별 참고 목록 ${rule15}`);
   }
 

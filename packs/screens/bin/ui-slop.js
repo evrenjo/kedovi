@@ -6,6 +6,7 @@
  *   줄 끝(또는 윗줄)에 slop-ok 주석이 있으면 그 줄은 건너뛴다 (브랜드라서 일부러 쓴 것 등)
  * 잡는 것: 보라 계열 그라데이션 · 그라데이션 글자 · 색 번짐 그림자 · 흐린 색 덩어리 · 이모지 아이콘 · transition-all · 4px 단위가 아닌 일회성 간격 값
  *   · 800~900 굵기 · 대문자 + 넓은 자간 라벨 · 튀는 반복 애니메이션 · 화면 문구의 느낌표 · 자리 채우기 데이터(Lorem · 123,456)
+ *   · 오른쪽 끝에 붙는 선택 상자 화살표 (안쪽 여백을 준 select 에 기본 화살표를 그대로 둠)
  * 기준 출처: 언슬롭(heydamir/unslop, CC BY 4.0)의 AI 티 목록을 참고해 기계로 볼 수 있는 것만 골랐다. 방향 · 손질은 사람이나 언슬롭 스킬이 한다.
  * 의존성 없음.
  */
@@ -56,6 +57,31 @@ function changedFiles(dir) {
     .filter((f) => EXT.test(f) && !f.split(path.sep).some((s) => SKIP_DIR.has(s)) && fs.existsSync(f));
 }
 
+/*
+ * 선택 상자 화살표: 브라우저의 기본 화살표는 안쪽 여백(padding)을 따르지 않고 오른쪽 끝에서 4px 쯤에 그려진다.
+ * 그래서 select 에 여백만 주면 글자는 왼쪽에서 16px, 화살표는 오른쪽 끝에 붙어 보인다. 기본 화살표를 끄고 직접 그려야 양쪽이 같아진다.
+ * 잡는 것: 여백 8px 이상을 준 select 규칙 · 태그인데 그 파일의 어느 select 에도 appearance: none 이 없는 경우
+ */
+const SELECT_SIGN = { id: 'select-arrow', label: '오른쪽 끝에 붙는 선택 상자 화살표', fix: '기본 화살표를 끄고(appearance: none) 직접 그린다: 화살표 오른쪽 여백 = 글자 왼쪽 여백, 글자 오른쪽 여백 = 여백 + 화살표 + 간격' };
+const SELECT_SEL = /(?:^|[\s,>+~(])select(?=[\s,.:#[>+~)]|$)/i;
+const NO_ARROW = /appearance\s*:\s*none|\bappearance-none\b|appearance:\s*['"]none|appearance=\{?['"]none/i;
+const padded = (body) => [...String(body).matchAll(/padding(?:-left|-right|-inline(?:-start|-end)?)?\s*:\s*([^;}]+)/gi)].some((m) => /var\(/.test(m[1])
+  || [...m[1].matchAll(/(\d*\.?\d+)(px|rem|em)/g)].some((v) => Number(v[1]) >= (v[2] === 'px' ? 8 : 0.5)));
+
+function selectArrow(text) {
+  const src = String(text);
+  const tags = [...src.matchAll(/<select\b[^>]{0,800}>/gi)];
+  // 같은 파일에서 select 태그에 붙인 클래스의 규칙도 select 규칙으로 본다 (.field { padding } + <select class="field">)
+  const classes = new Set(tags.flatMap((m) => ((/\bclass(?:Name)?\s*=\s*["']?([^"'>]+)/i.exec(m[0]) || [])[1] || '').split(/\s+/).filter((c) => /^[A-Za-z_][\w-]*$/.test(c))));
+  const mine = (sel) => SELECT_SEL.test(sel) || [...sel.matchAll(/\.([A-Za-z_][\w-]*)/g)].some((c) => classes.has(c[1]));
+  const rules = [...src.matchAll(/([^{}]*)\{([^{}]*)\}/g)].filter((m) => mine(m[1].replace(/\/\*[\s\S]*?\*\//g, '').trim()));
+  if (rules.some((m) => NO_ARROW.test(m[2])) || tags.some((m) => NO_ARROW.test(m[0]))) return [];
+  const at = [];
+  for (const m of rules) if (padded(m[2])) at.push(m.index + m[0].indexOf('{'));
+  for (const m of tags) if (/\b(?:px|pl|pr|p)-(?:[2-9]|1\d)\b|\b(?:px|pl|pr|p)-\[/.test(m[0]) || padded(m[0])) at.push(m.index);
+  return at.map((i) => src.slice(0, i).split('\n').length);
+}
+
 /** 한 파일 검사 → [{ file, line, id, label, text, fix }] */
 function scanText(text, file = '') {
   const hits = [];
@@ -72,6 +98,10 @@ function scanText(text, file = '') {
       hits.push({ file, line: i + 1, id: s.id, label: s.label, text: l.trim().slice(0, 120), fix: s.fix });
     }
   });
+  for (const n of selectArrow(text)) {
+    if (/slop-ok/.test(lines[n - 1]) || (n > 1 && /slop-ok/.test(lines[n - 2]))) continue;
+    hits.push({ file, line: n, id: SELECT_SIGN.id, label: SELECT_SIGN.label, text: lines[n - 1].trim().slice(0, 120), fix: SELECT_SIGN.fix });
+  }
   return hits;
 }
 
@@ -129,4 +159,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { SIGNS, scan, scanText, summary, changedFiles, unslopInstalled, INSTALL };
+module.exports = { SIGNS, SELECT_SIGN, selectArrow, scan, scanText, summary, changedFiles, unslopInstalled, INSTALL };
