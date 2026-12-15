@@ -54,7 +54,13 @@ try {
   const hooks = path.join(__dirname, '..', 'hooks');
   const status = (input, cfg) => { fs.writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify(cfg || {})); return spawnSync(process.execPath, [path.join(hooks, 'usage-status.js')], { cwd: tmp, encoding: 'utf8', input: JSON.stringify(input), env: { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: '' } }).stdout; };
   const reset = Math.floor((Date.now() + P.WEEK / 2) / 1000);
-  assert.strictEqual(status({ rate_limits: { seven_day: { used_percentage: 20, resets_at: reset } } }), '주간 20%\n');
+  // 전역 상태 줄이 없으면 킷 기본 상태 줄 (vars.statusline.style 이 short 면 주간 사용률 한 줄)
+  const plain = (x) => x.replace(/\x1b\[[0-9;]*m/g, '');
+  assert.match(plain(status({ model: { display_name: 'M' }, rate_limits: { seven_day: { used_percentage: 20, resets_at: reset } } })), /^\[Model: M\]\n\[wk: 20% -> \d\d\/\d\d\([A-Z][a-z]{2}\) \d\d:\d\d reset\]\n$/);
+  assert.match(plain(status({ model: { display_name: 'M' }, rate_limits: { seven_day: { used_percentage: 75, resets_at: reset } } })), /reset\] · ⚠ 주간 75%/, '경고는 끝에 붙는다');
+  fs.writeFileSync(path.join(tmp, 'workspace.json'), JSON.stringify({ ...OFF, vars: { ...(OFF.vars || {}), statusline: { style: 'short' } } }));
+  assert.strictEqual(status({ model: { display_name: 'M' }, rate_limits: { seven_day: { used_percentage: 20, resets_at: reset } } }), '주간 20%\n');
+  fs.writeFileSync(path.join(tmp, 'workspace.json'), JSON.stringify(OFF));
   assert.strictEqual(status({ rate_limits: { seven_day: { used_percentage: 20, resets_at: reset } } }, { statusLine: { command: 'cat >/dev/null; echo 내 상태' } }), '내 상태\n');
   assert.match(status({ rate_limits: { seven_day: { used_percentage: 75, resets_at: reset } } }, { statusLine: { command: 'echo 내 상태' } }), /^내 상태 · ⚠ 주간 75% \(속도 \+25 · 줄임\)\n$/);
   assert.strictEqual(status({}, { statusLine: { command: 'node x/usage-status.js' } }), '⚠ 주간 75% (속도 +25 · 줄임)\n', '자기 자신은 부르지 않음');

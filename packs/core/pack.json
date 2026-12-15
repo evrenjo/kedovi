@@ -161,6 +161,7 @@
     "writing.dotMax": { "default": "3", "desc": "한 문장에 쓸 가운데점 수. 넘으면 표나 하위 글머리로 나누라고 알린다" },
     "writing.parenMax": { "default": "40", "desc": "괄호 안 글자 수 기준. 넘으면 따로 한 줄로 쓰라고 알린다" },
     "writing.paragraphMax": { "default": "400", "desc": "한 단락 글자 수 기준. 넘으면 나누라고 알린다" },
+    "statusline.style": { "default": "full", "desc": "전역 상태 줄 설정이 없는 PC 에서 킷이 그리는 Claude Code 상태 줄. full = 모델 · 맥락 사용률 · 폴더 · repo 와 브랜치 + 5시간 · 주간 사용률과 초기화 시각, short = 주간 사용률 한 줄. 전역 상태 줄(~/.claude/settings.json 의 statusLine)이 있으면 그것을 그대로 쓴다" },
     "writing.vagueActors": { "default": "", "desc": "채팅 답에서 혼자 쓰면 누구인지 모호한 말을 더한다 (쉼표로 나눔. 예: 게이트웨이,엔진). 「ai · 서버 · 배치」 는 그 말로 불릴 수 있는 repo 가 여럿이면 저절로 본다. 걸리면 다음 요청 때 한 줄 알림 (끄기: kedovi team-mode enforce clarity off)" },
     "writing.localIds": {
       "default": [],
