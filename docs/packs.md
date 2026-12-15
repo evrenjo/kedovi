@@ -85,7 +85,7 @@
 
 **팀 에이전트 역할**: 분석 (`analyst`) · 설계 (`architect`) · 문서화 (`documenter`) · 구현 (깊게) (`implementer-deep`) · 구현 (`implementer`) · 작업 리더 (`lead`) · 리뷰 (`reviewer`) · 설계 문서 (`spec-writer`) · 테스트 (`tester`)
 
-**함께 설치**: 도구 41개 · 자동 점검 88개
+**함께 설치**: 도구 41개 · 자동 점검 90개
 
 </details>
 

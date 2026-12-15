@@ -22,5 +22,5 @@ run(() => {
     try { return JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8')).startedAt > day; } catch { return false; }
   });
   if (!running.length || hasStatus(input.last_assistant_message)) return;
-  block(`끝나지 않은 위임 작업이 ${running.length}개 있습니다 (${running.join(', ')}). 결과를 기다리며 다른 일을 하거나 멈추려면 node packs/core/bin/delegate.js wait <id> 를 백그라운드로 돌리고(끝나면 알림이 온다) 답변 끝에 상태 줄을 적습니다: "지금 도는 것: 위임 <역할> · 예상 종료: <언제쯤> · 사용자가 할 일: <있음(무엇) | 없음>". 필요 없는 작업이면 사용자에게 알리고 멈춥니다.`);
+  block(`끝나지 않은 위임 작업이 ${running.length}개 있습니다 (${running.join(', ')}). 결과를 기다리며 다른 일을 하거나 멈추려면 node packs/core/bin/delegate.js wait <id> 를 백그라운드로 돌리고(끝나면 알림이 온다) 답변 끝에 상태 줄을 적습니다: "지금 도는 것: <맡긴 일(작업 제목 · 번호)> (위임 <역할>) · 예상 종료: <언제쯤> · 사용자가 할 일: <있음(무엇) | 없음>". 필요 없는 작업이면 사용자에게 알리고 멈춥니다.`);
 });

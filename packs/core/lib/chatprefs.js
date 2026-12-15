@@ -76,6 +76,9 @@ const STYLE_RULES = {
   ],
 };
 
+// 모든 스타일에 같은 것: 스타일은 설명의 양 · 용어만 정하고, 사람 문장 · 주체 밝히기는 기본이다
+const HUMAN_RULE = '**사람이 읽는 답:** 채팅은 사용자가 바로 읽는 글이다. 내부 이름(에이전트 이름 · 코드 이름 · 약어)이나 가운데점 나열만 늘어놓지 않고 짧은 문장으로 쓴다. 동작을 설명할 때는 누가 · 누구에게 · 무엇을 하는지 정확한 이름으로 쓴다 (「AI · 서버 · 배치」 처럼 여러 대상을 가리키는 말을 혼자 쓰지 않는다). 사용자가 뜻을 되물으면 되물은 부분만 풀어 설명한다.';
+
 const DIAGRAM_RULE = '**그림:** 이 세션에 `mermaid_preview` 도구(claude-mermaid 플러그인)가 있으면 mermaid 로 그려 그 도구로 브라우저에 띄우고(preview_id 는 주제별 짧은 영문 이름, 같은 주제는 같은 id 로 고쳐 그린다), 대화에는 그림의 요점 2~3줄만 쓴다. 도구가 없으면 터미널 폭(80자) 안의 간단한 텍스트 그림(상자 · 화살표)으로 그린다. 문서 파일(docs · 기획 repo)에는 지금처럼 mermaid 코드 블록을 쓴다.';
 
 /** 개인 지침 머리 (CLAUDE.local.md · AGENTS.override.md 맨 앞). 다른 규칙과 겹치면 이것이 먼저다 */
@@ -89,6 +92,7 @@ function headSection(p, { codeLanguage } = {}) {
     `## 응답 언어 · 대화 스타일 (${L.label} · ${S.label}, 다른 규칙보다 먼저)`, '',
     `- ${lang}${codeLanguage ? ` 코드 · 커밋 · 식별자 언어는 팀 규칙(${codeLanguage}) 그대로.` : ''}`,
     `- **대화 스타일: ${S.label}.** ${STYLE_RULES[p.style].join(' ')}`,
+    `- ${HUMAN_RULE}`,
     `- ${DIAGRAM_RULE}`,
     `- ${writingLine(p)}`,
     '- 바꾸기: `kedovi prefs language ko|en` · `kedovi prefs style learn|normal|expert` · `kedovi prefs writing bullet|prose` · `kedovi prefs writing-except <대상,…>|none` (팀 기본값은 `--team`).', '',
@@ -109,8 +113,8 @@ function writingLine(p) {
 function reminder(p) {
   const S = STYLES[p.style];
   const W = (WRITING[p.writing] || WRITING.bullet).label;
-  if (p.language === 'en') return `Reply in English only, progress notes included · style: ${p.style} · writing: ${p.writing === 'prose' ? 'prose' : 'bullets'}, answer first, one idea per sentence · diagram: mermaid_preview if available, else text`;
-  return `응답: 한국어만 (진행 알림 포함, 코드 · 명령 · 로그 · 현업 용어만 원문) · 스타일 ${S.label} · 글 ${W}, 결론 먼저, 한 문장 한 정보 · 그림: mermaid_preview 있으면 그것, 없으면 텍스트`;
+  if (p.language === 'en') return `Reply in English only, progress notes included · style: ${p.style} · writing: ${p.writing === 'prose' ? 'prose' : 'bullets'}, answer first, one idea per sentence, name who does what · diagram: mermaid_preview if available, else text`;
+  return `응답: 한국어만 (진행 알림 포함, 코드 · 명령 · 로그 · 현업 용어만 원문) · 스타일 ${S.label} · 글 ${W}, 결론 먼저, 한 문장 한 정보, 누가 · 무엇을 정확한 이름으로 · 그림: mermaid_preview 있으면 그것, 없으면 텍스트`;
 }
 
 /** Claude Code 출력 스타일 파일 (.claude/output-styles/kedovi-<스타일>.md). 일반은 기본 스타일이라 만들지 않는다 */
@@ -120,7 +124,7 @@ function outputStyleFiles() {
     const s = STYLES[key];
     out.set(`.claude/output-styles/${OUTPUT_STYLE_PREFIX}${key}.md`, [
       '---', `name: ${OUTPUT_STYLE_PREFIX}${key}`, `description: kedovi 대화 스타일 ${s.label}: ${s.hint}`, 'keep-coding-instructions: true', '---', '',
-      `# 대화 스타일: ${s.label}`, '', ...STYLE_RULES[key].map((x) => `- ${x}`), `- ${DIAGRAM_RULE}`, '',
+      `# 대화 스타일: ${s.label}`, '', ...STYLE_RULES[key].map((x) => `- ${x}`), `- ${HUMAN_RULE}`, `- ${DIAGRAM_RULE}`, '',
     ].join('\n'));
   }
   return out;

@@ -46,6 +46,7 @@ description: 워크스페이스 설정을 바꾸거나 확인하는 요청을 ke
 | 오래 일하는 팀원 · 위임 점검 | `kedovi team-mode enforce run off\|warn\|block [--after <분>] [--team]`. 막기(기본): 일하는 팀원(Claude Code 팀 모드) · 위임 작업의 경과가 상한(기본 60분)을 넘으면 멈출 때 한 번 막고 계속할지 묻게 함 · 알림: 요청 시작 때 한 줄 · 끔. 상한은 팀 값(`--team`, 팀장) | 이 PC · 팀 |
 | 질문에 먼저 답하기 | `kedovi team-mode enforce answer off\|warn\|block [--team]`. 막기(기본): 요청이 질문이면 답 첫 줄을 그 답으로 하라고 한 줄 + 마지막 답변 글 첫 문장에 판단(예 · 아니오 · 모름)이 없으면 멈출 때 한 번 막음 (도구를 쓴 차례면 마지막 보고에 다시), 알림: 한 줄만. "질문에 답부터 해" · "보고만 하지 말고 답해" 같은 말에 쓴다 | 이 PC · 팀 |
 | 착수 전 확인 | `kedovi team-mode enforce plan off\|warn\|block [--team]`. 알림(기본): 요청마다 코드 repo 첫 수정 전에 답변에 「착수 전 확인:」 이 없으면 한 번 알림, 막기: 보일 때까지 수정을 막음. 문서 · 스타일 두 줄 이하는 제외 | 이 PC · 팀 |
+| 채팅 답 읽기 쉬움 알림 (모호한 주체 · 에이전트 이름뿐인 상태 줄) | `kedovi team-mode enforce clarity off\|warn [--team]` (알림 기본: 걸리면 다음 요청 때 한 줄, 막지 않음. 더할 말은 `vars.writing.vagueActors`) | 이 PC · 팀 |
 | 어긋나는 경우 표 · 자주 고치는 파일 알림 (Claude Code) | `kedovi team-mode enforce edge off\|warn\|block [--team]` (알림 기본: 상태 · 주문 · 돈 · 동시 실행 · 공유 상태를 바꾸는 작업의 착수 전 확인에 「어긋나는 경우」 표가 없거나 비었으면 알림, 완료 보고 때 시험 없는 행이 있으면 한 번 되돌림) · `kedovi team-mode enforce hot off\|warn [--team]` (알림 기본: 최근 14일 수정 커밋 5건 이상인 파일을 고치기 전에 한 번) | 이 PC · 팀 |
 | 리뷰 전 검사 | `kedovi team-mode enforce check off\|warn\|block [--team]`. 막기(기본): 리뷰 위임 · 리뷰 에이전트 지시서에 「검사: <명령> 통과」 줄이 없으면 막음 (검사가 없는 변경은 「검사: 없음 (사유)」) | 이 PC · 팀 |
 | 남은 파일 정리 | 찾기 `kedovi tidy [--new] [--repo <이름>] [--count] [--json]` (읽기만: 이번 작업 새 파일 · 안 쓰는 자료 · 링크 없는 문서 · 백업 이름). 지우기는 `tidy` 스킬 절차로 표를 보여 주고 승인 뒤에. "안 쓰는 파일 정리해줘" 같은 요청 | 읽기 |

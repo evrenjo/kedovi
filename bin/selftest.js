@@ -909,6 +909,27 @@ record('금지 문자열(프로젝트 이름)', hits.length === 0, hits.length ?
     h['끄기'] = !hf(hot, 'hot-2');
     record('자주 고치는 파일 알림 (fix 5건 · 한 번 · 4건 · 새 파일 · 끄기)', Object.values(h).every(Boolean), Object.entries(h).map(([k, v]) => `${k} ${v}`).join(' · '));
   }
+  // 채팅 답 읽기 쉬움 (agents.enforce.chatClarity): 주체가 모호한 말 · 에이전트 이름뿐인 상태 줄을 멈출 때 찾아 다음 요청 때 한 줄로 알린다
+  {
+    const c = {};
+    const wf = path.join(dw, 'workspace.json');
+    const wj = JSON.parse(fs.readFileSync(wf, 'utf8'));
+    wj.vars = { ...(wj.vars || {}), writing: { ...((wj.vars || {}).writing || {}), vagueActors: '게이트웨이' } };
+    fs.writeFileSync(wf, JSON.stringify(wj, null, 2));
+    const cc = (ev, extra, session = 'cl-1') => spawnSync(process.execPath, [path.join(dw, 'packs', 'core', 'hooks', 'chat-clarity.js'), '--agent=claude'], { cwd: dw, encoding: 'utf8', input: JSON.stringify({ hook_event_name: ev, session_id: session, cwd: dw, ...extra }) }).stdout;
+    c['깨끗한 답은 조용'] = !cc('Stop', { last_assistant_message: '주문 게이트웨이가 요청을 막습니다.' }) && !cc('UserPromptSubmit', { prompt: '다음' });
+    const stop = cc('Stop', { last_assistant_message: '그러면 게이트웨이가 2분마다 조회합니다.\n지금 도는 것: implementer-a(#3) · 예상 종료: 모름 · 사용자가 할 일: 없음' });
+    const next = cc('UserPromptSubmit', { prompt: '게이트웨이가 뭐야' });
+    c['멈출 때는 막지 않음 · 다음 요청 때 한 줄'] = !stop && /「게이트웨이」/.test(next) && /상태 줄이 에이전트 이름뿐/.test(next) && next.trim().split('\n').length === 1;
+    c['한 번만'] = !cc('UserPromptSubmit', { prompt: '또' }) && !cc('Stop', { last_assistant_message: '게이트웨이가 또 조회합니다.' }) && !cc('UserPromptSubmit', { prompt: '또' });
+    spawnSync(process.execPath, [path.join(KIT, 'bin', 'kedovi.js'), 'team-mode', 'enforce', 'clarity', 'off', '--team'], { cwd: dw, encoding: 'utf8', env: { ...process.env, HOME: env.HOME } });
+    c['끄기'] = !cc('Stop', { last_assistant_message: '게이트웨이가 조회합니다.' }, 'cl-2') && !cc('UserPromptSubmit', { prompt: '다음' }, 'cl-2');
+    const hk = JSON.parse(fs.readFileSync(path.join(dw, '.claude', 'settings.json'), 'utf8')).hooks || {};
+    c['훅 등록'] = ['UserPromptSubmit', 'Stop'].every((k) => JSON.stringify(hk[k] || []).includes('chat-clarity'));
+    const lm = fs.readFileSync(path.join(dw, 'CLAUDE.local.md'), 'utf8');
+    c['스타일 공통 규칙'] = /사람이 읽는 답/.test(lm);
+    record('채팅 답 읽기 쉬움 (모호한 주체 · 에이전트 이름뿐인 상태 줄 · 다음 요청 때 한 줄 · 한 번 · 끄기)', Object.values(c).every(Boolean), Object.entries(c).map(([k, v]) => `${k} ${v}`).join(' · '));
+  }
 }
 
 // 메인 대화 전담 · 작업 중 받은 메시지: 메인의 repo 수정은 막고(기본) 서브에이전트 · 기록 파일은 통과, 끼어 든 메시지는 멈출 때 한 번 되묻기

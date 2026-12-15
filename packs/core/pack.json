@@ -161,6 +161,7 @@
     "writing.dotMax": { "default": "3", "desc": "한 문장에 쓸 가운데점 수. 넘으면 표나 하위 글머리로 나누라고 알린다" },
     "writing.parenMax": { "default": "40", "desc": "괄호 안 글자 수 기준. 넘으면 따로 한 줄로 쓰라고 알린다" },
     "writing.paragraphMax": { "default": "400", "desc": "한 단락 글자 수 기준. 넘으면 나누라고 알린다" },
+    "writing.vagueActors": { "default": "", "desc": "채팅 답에서 혼자 쓰면 누구인지 모호한 말을 더한다 (쉼표로 나눔. 예: 게이트웨이,엔진). 「ai · 서버 · 배치」 는 그 말로 불릴 수 있는 repo 가 여럿이면 저절로 본다. 걸리면 다음 요청 때 한 줄 알림 (끄기: kedovi team-mode enforce clarity off)" },
     "writing.localIds": {
       "default": [],
       "desc": "이 PC · 이 팀 안에서만 뜻이 있어 이슈 · MR · 댓글에 나가면 안 되는 ID 모양 (정규식 배열). 보고 링크 · .agents · 임시 폴더 · worktree · 로컬 브랜치 · push 안 한 커밋은 이미 본다. 워크스페이스 문서 사이트(docs-site/) 커밋에는 쓰지 않는다"

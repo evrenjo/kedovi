@@ -84,6 +84,10 @@
       "timeout": 5
     },
     {
+      "script": "hooks/chat-clarity.js",
+      "timeout": 5
+    },
+    {
       "script": "hooks/long-answer.js",
       "timeout": 5,
       "agents": "claude"
@@ -214,6 +218,10 @@
     },
     {
       "script": "hooks/answer-first.js",
+      "timeout": 5
+    },
+    {
+      "script": "hooks/chat-clarity.js",
       "timeout": 5
     },
     {
