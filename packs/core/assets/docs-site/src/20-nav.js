@@ -94,6 +94,7 @@
     var cur = props.page, tab = props.tab, db = props.db;
     DS.useMy("seen", {});
     var g = tab === "나" ? { group: "나", items: (NAV.me || []).reduce(function (a, x) {
+      if (x.hide) return a; /* 메뉴에 없는 하위 화면 (요청의 코드 · 실행 흐름) */
       if (!x.sec) a.push(x); else { var s = a.find(function (y) { return y.sec === x.sec; }); if (!s) { s = { k: "나/" + x.sec, sec: x.sec, items: [] }; a.push(s); } s.items.push({ p: x.p, t: x.t, v: x.v }); }
       return a;
     }, []), acts: [] } : (NAV.groups || []).find(function (x) { return x.group === tab; }) || (NAV.groups || [])[0] || { group: "", items: [], acts: [] };

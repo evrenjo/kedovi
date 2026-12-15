@@ -19,7 +19,15 @@ if (require.main === module) {
     if (!store.settings(ROOT).auto) return;
     const { spawn } = require('child_process');
     const cwd = input.cwd || process.cwd();
-    const child = spawn(process.execPath, [path.join(__dirname, '..', 'bin', 'trace.js'), 'auto', 'run', '--from', 'test', '--cwd', cwd], { cwd: ROOT, detached: true, stdio: 'ignore' });
+    // 요청 번호(장부 #번호): 이 시험을 돌린 에이전트가 맡은 요청 (하나로 정해질 때만 붙인다)
+    let req = [];
+    try {
+      const W = require('../../core/lib/workspace');
+      const id = W.devId(ROOT);
+      const who = require('../../core/hooks/request-commit.js').agentName(input);
+      if (id) req = require('../../core/lib/reqlinks').current(ROOT, id, { agent: who });
+    } catch { /* 옛 core */ }
+    const child = spawn(process.execPath, [path.join(__dirname, '..', 'bin', 'trace.js'), 'auto', 'run', '--from', 'test', '--cwd', cwd, ...(req.length === 1 ? ['--req', String(req[0])] : [])], { cwd: ROOT, detached: true, stdio: 'ignore' });
     child.unref();
   });
 }

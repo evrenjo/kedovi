@@ -4008,6 +4008,45 @@ console.log(JSON.stringify({ type: 'result', result: require(${JSON.stringify(br
       `코드 repo 알림 ${slopHook} · 기획 repo prototype 만 ${slopDocs} · 토큰 없음 안내 ${implNoTok} · 토큰 줄 ${implTok} · 끄기 ${slopOff} · 검사 ${scanOk} (${ids}) · 작업별 참고 목록 ${rule15}`);
   }
 
+  // 요청별 코드 · 실행 흐름: 커밋 뒤 훅이 요청 번호와 커밋을 잇고, 묶음(명령 · 사이트 API · 숨은 화면)에 repo 별 커밋 · 작성 중이 나온다. 꺼진 trace 팩은 「동작 안 함」
+  {
+    const dq = path.join(tmp, 'reqcode-ws');
+    run(process.execPath, [path.join(KIT, 'bin', 'kit.js'), 'init', dq, '--type', 'new', '--code', 'new:app'], tmp);
+    const app = path.join(dq, 'repos', 'app');
+    const gq = (...a) => spawnSync('git', ['-C', app, ...a], { encoding: 'utf8' });
+    if (!fs.existsSync(path.join(app, '.git'))) gq('init', '-q', '-b', 'main');
+    for (const a of [['config', 'user.email', 't@t'], ['config', 'user.name', 't'], ['config', 'commit.gpgsign', 'false'], ['config', 'maintenance.auto', 'false']]) gq(...a);
+    const RQ = require(path.join(dq, 'packs', 'core', 'lib', 'requests.js'));
+    const idq = require(path.join(dq, 'packs', 'core', 'lib', 'workspace.js')).devId(dq);
+    RQ.add(dq, idq, '주문 합계 고쳐줘', { title: '주문: 합계 고침', status: '진행' });
+    fs.writeFileSync(path.join(app, 'order.js'), 'module.exports = 1;\n'); gq('add', '-A'); gq('commit', '-qm', 'feat: 합계');
+    const hookQ = spawnSync(process.execPath, [path.join(dq, 'packs', 'core', 'hooks', 'request-commit.js'), '--agent=claude'], { cwd: dq, encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: dq }, input: JSON.stringify({ hook_event_name: 'PostToolUse', tool_name: 'Bash', session_id: 's', cwd: app, tool_input: { command: 'git commit -qm "feat: 합계"' } }) });
+    let linksQ = { commits: [] };
+    try { linksQ = JSON.parse(fs.readFileSync(path.join(dq, '.agents', 'requests', 'links.json'), 'utf8')); } catch { /* 없음 */ }
+    const linked = hookQ.status === 0 && !hookQ.stdout.trim() && linksQ.commits.length === 1 && linksQ.commits[0].repo === 'app' && String(linksQ.commits[0].req) === '1';
+    fs.writeFileSync(path.join(app, 'wip.js'), '// 작성 중\n');
+    const codeQ = spawnSync(process.execPath, [path.join(dq, 'packs', 'core', 'bin', 'requests.js'), 'code', '1', '--json'], { cwd: dq, encoding: 'utf8' });
+    let bq = {};
+    try { bq = JSON.parse(codeQ.stdout); } catch { /* 아래에서 실패 */ }
+    const rq = (bq.repos || []).find((r) => r.name === 'app') || {};
+    const bundleOk = (rq.commits || []).length === 1 && rq.commits[0].by === '기록' && (rq.wip || []).some((w) => (w.files || []).some((f) => f.path === 'wip.js')) && bq.traceOn === false;
+    const SLq = require(path.join(dq, 'packs', 'core', 'lib', 'sitelocal.js'));
+    const apiQ = SLq.request(dq, '1');
+    const diffQ = SLq.requestDiff(dq, { repo: 'app', sha: linksQ.commits[0] ? linksQ.commits[0].sha : '' });
+    const apiOk = apiQ && apiQ.ok !== false && /order\.js/.test(String((diffQ || {}).text || '')) && SLq.VIEW.request === '_/request.html';
+    const noneQ = spawnSync(process.execPath, [path.join(dq, 'packs', 'core', 'bin', 'requests.js'), 'code', '99'], { cwd: dq, encoding: 'utf8' });
+    const hooksQ = JSON.parse(fs.readFileSync(path.join(KIT, 'packs', 'core', 'hooks.json'), 'utf8'));
+    const hookReg = JSON.stringify(hooksQ).includes('request-commit.js');
+    const autoQ = spawnSync(process.execPath, [path.join(dq, 'packs', 'trace', 'bin', 'trace.js'), 'auto'], { cwd: dq, encoding: 'utf8' });
+    const offShown = /동작 안 함/.test(autoQ.stdout) && !/^자동 기록: 켜짐/m.test(autoQ.stdout);
+    const wq = JSON.parse(fs.readFileSync(path.join(dq, 'workspace.json'), 'utf8')); wq.vars = { ...(wq.vars || {}), requests: { linkCommits: 'off' } }; fs.writeFileSync(path.join(dq, 'workspace.json'), JSON.stringify(wq, null, 2));
+    fs.writeFileSync(path.join(app, 'b.js'), '1\n'); gq('add', '-A'); gq('commit', '-qm', 'feat: b');
+    spawnSync(process.execPath, [path.join(dq, 'packs', 'core', 'hooks', 'request-commit.js'), '--agent=claude'], { cwd: dq, encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: dq }, input: JSON.stringify({ hook_event_name: 'PostToolUse', tool_name: 'Bash', session_id: 's', cwd: app, tool_input: { command: 'git commit -qm "feat: b"' } }) });
+    const offKept = JSON.parse(fs.readFileSync(path.join(dq, '.agents', 'requests', 'links.json'), 'utf8')).commits.length === 1;
+    record('요청별 코드 · 실행 흐름 (커밋 잇기 훅 · requests code · 묶음 API · 꺼진 trace 팩 표시)', linked && bundleOk && apiOk && noneQ.status !== 0 && hookReg && offShown && offKept,
+      `훅 기록 ${linked} · 묶음 ${bundleOk} · API · 차이 ${!!apiOk} · 없는 번호 ${noneQ.status !== 0} · 훅 등록 ${hookReg} · 꺼진 팩 ${offShown} · 끄기 ${offKept}${linked ? '' : ` (${(hookQ.stderr || hookQ.stdout || '').slice(0, 200)})`}`);
+  }
+
   // 화면 위치 설정 · 손 체크리스트 · 결정 없는 다름 · 보류 후속 · 착수 전 훅 · 구현 지시서 블록 · 배치 대조 · UI repo 규칙 표
   {
     const S = require(path.join(ws, 'packs', 'screens', 'bin', 'screens-inventory.js'));

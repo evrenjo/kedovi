@@ -54,7 +54,11 @@ function merge(list, maxHits) {
     if (st.k === 'line') lastOf.set(out.c, n);
     return out;
   });
-  return { version: 1, lang: 'js', startedAt: 0, endedAt: steps.reduce((m, x) => Math.max(m, x.t || 0), 0), truncated, maxHits: maxHits || 30, notes, steps };
+  // 여러 서버 흐름: 묶음마다의 흐름 id · 들어온 요청을 하나로 (단계 번호는 합친 뒤의 번호로)
+  const first = sessions.find((s) => s.tp && s.tp.id);
+  const tp = { id: first ? first.tp.id : '', in: [] };
+  sessions.forEach((s, k) => { for (const x of (s.tp && s.tp.in) || []) tp.in.push({ ...x, i: idx[k].has(x.i) ? idx[k].get(x.i) : Math.min(steps.length, x.i || 0), t: Math.round((s.epoch || s.at || 0) + (x.t || 0) - t0) }); });
+  return { version: 1, lang: 'js', startedAt: 0, endedAt: steps.reduce((m, x) => Math.max(m, x.t || 0), 0), truncated, maxHits: maxHits || 30, notes, steps, ...(tp.id || tp.in.length ? { tp } : {}) };
 }
 
 module.exports = { merge };

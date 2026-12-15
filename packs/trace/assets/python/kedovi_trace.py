@@ -4,10 +4,14 @@
 # 서버  : python -m kedovi_trace <모듈|파일.py> [인자…]   (예: uvicorn app:app · manage.py runserver). 표준 입력 「start」 에 기록을 켜고 「stop」 에 끄고 쓴다
 # 설정(환경 변수): KEDOVI_TRACE_OUT(출력 파일) · KEDOVI_TRACE_ROOT(프로젝트 폴더) · KEDOVI_TRACE_TEST(기록할 테스트 nodeid)
 #                 KEDOVI_TRACE_MAX_STEPS(5000) · KEDOVI_TRACE_MAX_HITS(30) · KEDOVI_TRACE_SQL(on|off)
+#                 KEDOVI_TRACE_NET(on|off: 나가는 HTTP 기록 · traceparent) · KEDOVI_TRACE_ID(여러 서비스 기록을 한 흐름으로 묶는 32자리 16진수)
 # 값은 __dict__ · 슬롯 · 기본 자료형만 읽는다. 프로젝트 객체의 메서드 · 프로퍼티 · __repr__ 를 부르지 않는다 (실행 결과가 바뀌지 않게)
 # 의존성 없음 (표준 라이브러리만)
+import contextvars
+import functools
 import json
 import os
+import re
 import sys
 import sysconfig
 import threading
@@ -21,6 +25,15 @@ QUIET_EX = {"StopIteration", "StopAsyncIteration", "GeneratorExit", "CancelledEr
 HERE = os.path.dirname(os.path.abspath(__file__))
 IMMUTABLE = {int, float, str, bool, type(None), bytes, complex}
 DISABLE = getattr(getattr(sys, "monitoring", None), "DISABLE", None)
+NET_MAX = 20000  # 요청 · 응답 본문 글자 상한
+NET_BYTES = NET_MAX * 4
+TP_LOCAL = ("localhost", "127.0.0.1", "::1", "host.docker.internal")  # traceparent 를 붙여도 되는 호스트 (그 밖에는 절대 붙이지 않는다)
+TP_MAX_IN = 500
+_TP_RE = re.compile(r"^([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})(-.*)?$")
+_HEX32 = re.compile(r"^[0-9a-f]{32}$")
+_TP_IN = contextvars.ContextVar("kedovi_tp_in", default=None)  # 지금 처리 중인 들어온 요청 (스레드 · 태스크마다)
+_NET_CUR = contextvars.ContextVar("kedovi_net", default=None)  # 지금 보내는 요청 (httpx · aiohttp: 보낼 때마다 헤더를 넣는 층에 넘긴다)
+_TP_PROC = [None]  # 이 프로세스의 흐름 ID (한 번만 만든다)
 
 
 def _suspended(frame):
@@ -184,6 +197,13 @@ class Recorder:
         self.tool = None
         self.n_ex = 0
         self.exs = {}  # id(예외) → (예외, 기록)
+        self.mode = os.environ.get("KEDOVI_TRACE_MODE", "test")
+        self.net_on = os.environ.get("KEDOVI_TRACE_NET", "on") != "off"
+        self.tp_in = []  # 들어온 요청의 traceparent
+        self.nets = []  # 응답 본문을 나중에 채울 요청
+        self.patched = []  # 기록하는 동안만 바꿔 둔 (대상, 이름, 원본, 감싼 것, 원래 있었나)
+        self.hooked = set()
+        self.finder = None
 
     # ── 프로젝트 코드인가 ──
     def ours(self, code):
@@ -229,6 +249,11 @@ class Recorder:
             self.on = True
             self.started = self.now()
             self.entry_thread = threading.get_ident()
+            if self.net_on:
+                try:
+                    hook_http(self)
+                except Exception as e:  # noqa: BLE001
+                    self.notes.append(f"HTTP 감싸기 실패: {e!r}")
             if self.tool == "settrace":
                 threading.settrace(self.t_global)
                 sys.settrace(self.t_global)
@@ -251,6 +276,10 @@ class Recorder:
             self.ended = self.now()
             if why:
                 self.notes.append(why)
+            try:
+                unhook_http(self)
+            except Exception:  # noqa: BLE001
+                pass
             if self.tool == "settrace":
                 sys.settrace(None)
                 threading.settrace(None)
@@ -540,14 +569,678 @@ class Recorder:
                 s["ln"] = self.steps[c.last]["ln"]
             self.steps.append(s)
 
+    # ── 나가는 HTTP (기록할 때만 감싼다) ──
+    def net_owner(self, frame):
+        """요청을 보낸 프로젝트 호출 → (호출 | None, 프로젝트 코드에서 보냈나). 조용해진 호출이면 그 위 호출로"""
+        f, found = frame, False
+        while f is not None:
+            c = self.live.get(id(f))
+            if c is not None and c.code is f.f_code:
+                found = True
+                if not c.muted and c.last >= 0:
+                    return c, True
+            f = f.f_back
+        return None, found
+
+    def net(self, st, status=0, error=None, res=None):
+        """요청 하나가 끝남 (응답 머리를 받았거나 실패) → net 단계. JS 기록기와 같은 모양"""
+        try:
+            if st.done:
+                return
+            st.done = True
+            if not self.on or len(self.steps) >= self.max_steps:  # 요청은 반복 예산을 넘어도 남긴다 (단계 상한까지만)
+                return
+            with self.lock:
+                c = st.call
+                x = {"method": st.method, "url": st.url, "status": int(status or 0), "ms": int(round((time.perf_counter() - st.t0) * 1000)),
+                     "req": _text(st.req), "res": _text(res)}
+                if error is not None:
+                    x["error"] = (str(error) or type(error).__name__)[:500]
+                if st.tp:
+                    x["tp"] = {"trace": st.tp["trace"], "span": st.tp["span"]}
+                s = {"i": len(self.steps), "k": "net", "c": c.cid if c else -1, "d": c.d if c else 1, "t": self.now(), "site": st.site, "x": x}
+                if 0 <= st.site < len(self.steps) and "ln" in self.steps[st.site]:
+                    s["ln"] = self.steps[st.site]["ln"]
+                self.steps.append(s)
+                st.step = s
+        except Exception as e:  # noqa: BLE001
+            if len(self.notes) < 20:
+                self.notes.append(f"요청 기록 오류: {e!r}")
+
     def write(self):
-        data = {"version": 1, "lang": "python", "mode": os.environ.get("KEDOVI_TRACE_MODE", "test"), "entry": os.environ.get("KEDOVI_TRACE_TEST"),
+        for st in self.nets:  # 앱이 읽은 만큼의 응답 본문 (기록기가 스트림을 읽지 않는다)
+            try:
+                if st.step is not None and st.rbuf:
+                    st.step["x"]["res"] = _text(bytes(st.rbuf), st.charset)
+            except Exception:  # noqa: BLE001
+                pass
+        try:
+            tp = {"id": tp_env() or (self.tp_in[0]["trace"] if self.tp_in else tp_default()), "in": self.tp_in}
+        except Exception:  # noqa: BLE001
+            tp = {"id": None, "in": []}
+        data = {"version": 1, "lang": "python", "mode": self.mode, "entry": os.environ.get("KEDOVI_TRACE_TEST"),
                 "include": [self.root], "startedAt": self.started, "endedAt": self.ended, "truncated": self.truncated, "maxHits": self.max_hits,
-                "notes": self.notes, "steps": self.steps}
+                "notes": self.notes, "steps": self.steps, "tp": tp}
         tmp = self.out + ".part"
         with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(data, fh, ensure_ascii=False, default=str)
         os.replace(tmp, self.out)
+
+# ── 여러 서비스 기록을 한 흐름으로: W3C traceparent (00-<trace 32>-<span 16>-<flags>) ──
+def tp_parse(v):
+    """traceparent 값 → {"trace", "span"} | None (모양이 틀리면 None)"""
+    try:
+        if isinstance(v, (bytes, bytearray)):
+            v = bytes(v).decode("latin-1")
+        m = _TP_RE.match(str(v).strip().lower())
+        if not m or m.group(1) == "ff" or (m.group(1) == "00" and m.group(5)) or not m.group(2).strip("0") or not m.group(3).strip("0"):
+            return None
+        return {"trace": m.group(2), "span": m.group(3)}
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def tp_env():
+    v = (os.environ.get("KEDOVI_TRACE_ID") or "").strip().lower()
+    return v if _HEX32.match(v) and v.strip("0") else None
+
+
+def tp_default():
+    """들어온 요청이 없을 때의 흐름 ID: KEDOVI_TRACE_ID, 없으면 이 프로세스에서 한 번 만든 것"""
+    v = tp_env()
+    if v:
+        return v
+    if _TP_PROC[0] is None:
+        _TP_PROC[0] = os.urandom(16).hex()
+    return _TP_PROC[0]
+
+
+def tp_local(host):
+    """traceparent 를 붙여도 되는 호스트인가 (이 PC 의 서비스만)"""
+    try:
+        if isinstance(host, (bytes, bytearray)):
+            host = bytes(host).decode("latin-1")
+        return str(host or "").strip().lower().strip("[]").rstrip(".") in TP_LOCAL
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def tp_value(tp):
+    return f"00-{tp['trace']}-{tp['span']}-01"
+
+
+def _text(b, charset=None):
+    """본문 → 글자 (상한까지). 글자 · 바이트가 아니면 None (파일 · 스트림은 읽지 않는다)"""
+    try:
+        if isinstance(b, str):
+            return b[:NET_MAX]
+        if isinstance(b, (bytes, bytearray, memoryview)):
+            raw = bytes(b[:NET_BYTES])
+            try:
+                return raw.decode(charset or "utf-8", "replace")[:NET_MAX]
+            except LookupError:
+                return raw.decode("utf-8", "replace")[:NET_MAX]
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+class _Net:
+    """보내는 요청 하나"""
+    __slots__ = ("method", "url", "host", "t0", "call", "site", "tp", "own", "seen", "req", "phase", "step", "rbuf", "charset", "done")
+
+    def __init__(self, method, url, host, call):
+        self.method, self.url, self.host, self.call = str(method).upper(), str(url), host, call
+        self.site = call.last if call is not None else -1
+        self.t0 = time.perf_counter()
+        self.tp = self.own = self.req = self.step = self.rbuf = self.charset = None
+        self.seen, self.phase, self.done = False, 0, False
+
+    def fresh(self):
+        """이 요청에 붙일 traceparent (리다이렉트로 여러 번 보내도 같은 값)"""
+        if self.own is None:
+            cur = _TP_IN.get()
+            span = os.urandom(8).hex()
+            self.own = {"trace": cur["trace"] if cur else tp_default(), "span": span if span.strip("0") else "0000000000000001"}
+        return self.own
+
+
+def net_begin(rec, method, url, host, frame):
+    """요청 시작 → _Net | None (기록하지 않을 요청)"""
+    if not rec.on:
+        return None
+    with rec.lock:
+        c, found = rec.net_owner(frame)
+        if c is None and not found:
+            c = rec.fallback_parent()  # 다른 태스크 · 스레드에서 보낸 요청 (asyncio.gather 등): 호출 기록과 같은 규칙으로 붙인다
+            if c is None and rec.mode == "request":
+                return None  # 서버: 프로젝트 코드가 하나도 돌고 있지 않을 때의 요청 (라이브러리가 스스로 보내는 것)은 뺀다
+    return _Net(method, url, host, c)
+
+
+def net_hop(rec, st, headers, host):
+    """실제로 한 번 보낼 때 (리다이렉트마다): 헤더가 없고 로컬이면 붙이고, 있으면 그대로 두고 읽는다"""
+    cur = headers.get("traceparent")
+    if cur is not None:
+        if st.own is not None and str(cur) == tp_value(st.own):
+            if not tp_local(host):  # 우리가 붙인 값이 리다이렉트를 따라 밖으로 나가지 않게
+                del headers["traceparent"]
+        else:
+            st.tp = tp_parse(cur)
+    elif tp_local(host):
+        headers["traceparent"] = tp_value(st.fresh())
+        st.tp = st.own
+
+
+def tp_inbound(rec, header, method, path):
+    """들어온 요청의 traceparent 를 기억 → 되돌릴 토큰 | None"""
+    if not rec.on or _TP_IN.get() is not None:  # 안쪽 앱(마운트 · 미들웨어)이 다시 부른 것
+        return None
+    p = tp_parse(header) if header else None
+    r = {"trace": p["trace"] if p else tp_default(), "parent": p["span"] if p else None, "method": str(method or ""), "path": str(path or ""),
+         "i": len(rec.steps), "t": rec.now()}
+    with rec.lock:
+        if len(rec.tp_in) < TP_MAX_IN:
+            rec.tp_in.append(r)
+    return _TP_IN.set(r)
+
+
+def tp_done(tok):
+    try:
+        _TP_IN.reset(tok)
+    except Exception:  # noqa: BLE001
+        try:
+            _TP_IN.set(None)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _swap(rec, owner, name, make):
+    """owner.name 을 감싼 것으로 바꾼다 (stop 때 되돌린다)"""
+    orig = getattr(owner, name)
+    if getattr(orig, "_kedovi_tp", False):
+        return
+    w = make(orig)
+    try:
+        functools.update_wrapper(w, orig)
+    except Exception:  # noqa: BLE001
+        pass
+    w._kedovi_tp = True
+    had = name in owner.__dict__
+    setattr(owner, name, w)
+    rec.patched.append((owner, name, orig, w, had))
+
+
+def _hook_httpclient(rec, m):
+    """http.client: urllib · requests(urllib3) 가 모두 지나는 가장 낮은 층"""
+    C, R = m.HTTPConnection, m.HTTPResponse
+    o_header = C.putheader
+
+    def state(conn):
+        try:
+            return conn.__dict__.get("_kedovi_net")
+        except Exception:  # noqa: BLE001
+            return None
+
+    def putrequest(o):
+        def putrequest(self, method, url, *a, **k):
+            try:
+                self.__dict__.pop("_kedovi_net", None)
+                if rec.on:
+                    tunnel = getattr(self, "_tunnel_host", None)
+                    host, port = (tunnel, getattr(self, "_tunnel_port", None)) if tunnel else (self.host, self.port)
+                    u = str(url)
+                    if u.lower().startswith(("http://", "https://")):  # 프록시로 보내는 요청: 요청 줄에 전체 주소
+                        from urllib.parse import urlsplit
+                        full, host = u, urlsplit(u).hostname
+                    else:
+                        scheme = "https" if isinstance(self, getattr(m, "HTTPSConnection", ())) else "http"
+                        h = f"[{host}]" if ":" in str(host) else str(host)
+                        full = f"{scheme}://{h}{'' if not port or port == getattr(self, 'default_port', None) else f':{port}'}{u}"
+                    st = net_begin(rec, method, full, host, sys._getframe(1))
+                    if st is not None:
+                        self.__dict__["_kedovi_net"] = st
+            except Exception:  # noqa: BLE001
+                pass
+            return o(self, method, url, *a, **k)
+        return putrequest
+
+    def putheader(o):
+        def putheader(self, header, *values):
+            st = state(self)
+            if st is not None and not st.seen:
+                try:
+                    h = header.decode("latin-1") if isinstance(header, (bytes, bytearray)) else str(header)
+                    if h.lower() == "traceparent":  # 이미 있는 헤더: 바꾸지 않고 읽기만
+                        st.seen = True
+                        st.tp = tp_parse(values[0]) if values else None
+                except Exception:  # noqa: BLE001
+                    pass
+            return o(self, header, *values)
+        return putheader
+
+    def endheaders(o):
+        def endheaders(self, *a, **k):
+            st = state(self)
+            if st is None or st.done:
+                return o(self, *a, **k)
+            try:
+                if rec.on and not st.seen and tp_local(st.host):
+                    o_header(self, "traceparent", tp_value(st.fresh()))
+                    st.seen, st.tp = True, st.own
+                body = a[0] if a else k.get("message_body")
+                if isinstance(body, (bytes, bytearray)):
+                    st.req = bytearray(body[:NET_BYTES])
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                r = o(self, *a, **k)
+            except BaseException as e:
+                rec.net(st, 0, e)
+                raise
+            st.phase = 1
+            return r
+        return endheaders
+
+    def send(o):
+        def send(self, data):
+            st = state(self)
+            if st is None or st.phase != 1 or st.done:
+                return o(self, data)
+            try:  # 머리 뒤에 따로 보내는 본문 (urllib3 2)
+                if isinstance(data, (bytes, bytearray, memoryview)):
+                    if st.req is None:
+                        st.req = bytearray()
+                    if len(st.req) < NET_BYTES:
+                        st.req += bytes(data[:NET_BYTES])
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                return o(self, data)
+            except BaseException as e:
+                rec.net(st, 0, e)
+                raise
+        return send
+
+    def getresponse(o):
+        def getresponse(self, *a, **k):
+            st = state(self)
+            if st is None:
+                return o(self, *a, **k)
+            try:
+                self.__dict__.pop("_kedovi_net", None)
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                r = o(self, *a, **k)
+            except BaseException as e:
+                rec.net(st, 0, e)
+                raise
+            try:
+                rec.net(st, getattr(r, "status", 0))
+                if st.step is not None and _textual(r.getheader("Content-Type"), r.getheader("Content-Encoding")):
+                    st.rbuf, st.charset = bytearray(), _charset(r.getheader("Content-Type"))
+                    r.__dict__["_kedovi_net"] = st
+                    with rec.lock:
+                        rec.nets.append(st)
+            except Exception:  # noqa: BLE001
+                pass
+            return r
+        return getresponse
+
+    def tee(st, data):
+        try:
+            if data and rec.on and len(st.rbuf) < NET_BYTES:
+                st.rbuf += bytes(data[:NET_BYTES])
+        except Exception:  # noqa: BLE001
+            pass
+
+    def read(o):  # read · read1: 앱이 읽은 것을 옆에서 본다 (기록기가 먼저 읽지 않는다)
+        def read(self, *a, **k):
+            st = self.__dict__.get("_kedovi_net")
+            if st is None or st.phase == 2:  # 2 = 감싼 읽기 안에서 다시 부른 읽기 (3.11 이하의 read → readinto): 한 번만 센다
+                return o(self, *a, **k)
+            st.phase = 2
+            try:
+                data = o(self, *a, **k)
+            finally:
+                st.phase = 1
+            tee(st, data)
+            return data
+        return read
+
+    def readinto(o):
+        def readinto(self, b):
+            st = self.__dict__.get("_kedovi_net")
+            if st is None or st.phase == 2:
+                return o(self, b)
+            st.phase = 2
+            try:
+                n = o(self, b)
+            finally:
+                st.phase = 1
+            try:
+                if n:
+                    tee(st, memoryview(b)[:n])
+            except Exception:  # noqa: BLE001
+                pass
+            return n
+        return readinto
+
+    for owner, name, make in ((C, "putrequest", putrequest), (C, "putheader", putheader), (C, "endheaders", endheaders), (C, "send", send),
+                              (C, "getresponse", getresponse), (R, "read", read), (R, "read1", read), (R, "readinto", readinto)):
+        if hasattr(owner, name):
+            _swap(rec, owner, name, make)
+
+
+def _textual(ctype, cenc):
+    """응답 본문을 글자로 남길 만한가 (압축 · 이진은 뺀다)"""
+    if cenc and str(cenc).strip().lower() not in ("", "identity"):
+        return False
+    c = str(ctype or "").lower()
+    return not c or c.startswith("text/") or any(k in c for k in ("json", "xml", "javascript", "x-www-form-urlencoded", "html"))
+
+
+def _charset(ctype):
+    m = re.search(r"charset=\"?([\w.:-]+)", str(ctype or ""), re.I)
+    return m.group(1) if m else None
+
+
+def _hook_httpx(rec, m):
+    """httpx: send 가 요청 하나(리다이렉트 포함), _send_single_request 가 실제로 한 번 보내는 곳"""
+    def begin(request, frame):
+        st = net_begin(rec, request.method, request.url, request.url.host, frame)
+        if st is None:
+            return None, None
+        st.req = getattr(request, "_content", None)  # 스트림 본문이면 없다 (읽지 않는다)
+        return st, _NET_CUR.set(st)
+
+    def end(st, r):
+        res = None
+        try:
+            if _textual(r.headers.get("content-type"), None):
+                res = _text(getattr(r, "_content", None), getattr(r, "charset_encoding", None))  # 이미 읽은 응답만 (stream=True 면 없다)
+        except Exception:  # noqa: BLE001
+            pass
+        rec.net(st, getattr(r, "status_code", 0), None, res)
+
+    def reset(tok):
+        try:
+            _NET_CUR.reset(tok)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def hop(request):
+        try:
+            st = _NET_CUR.get()
+            if st is not None and not st.done and rec.on:
+                net_hop(rec, st, request.headers, request.url.host)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def send_sync(per_hop):
+        def make(o):
+            def send(self, request, *a, **k):
+                if not rec.on:
+                    return o(self, request, *a, **k)
+                st = tok = None
+                try:
+                    st, tok = begin(request, sys._getframe(1))
+                    if st is not None and not per_hop:
+                        hop(request)
+                except Exception:  # noqa: BLE001
+                    pass
+                try:
+                    r = o(self, request, *a, **k)
+                except BaseException as e:
+                    if st is not None:
+                        rec.net(st, 0, e)
+                    raise
+                finally:
+                    if tok is not None:
+                        reset(tok)
+                if st is not None:
+                    end(st, r)
+                return r
+            return send
+        return make
+
+    def send_async(per_hop):
+        def make(o):
+            async def send(self, request, *a, **k):
+                if not rec.on:
+                    return await o(self, request, *a, **k)
+                st = tok = None
+                try:
+                    st, tok = begin(request, sys._getframe(1))
+                    if st is not None and not per_hop:
+                        hop(request)
+                except Exception:  # noqa: BLE001
+                    pass
+                try:
+                    r = await o(self, request, *a, **k)
+                except BaseException as e:
+                    if st is not None:
+                        rec.net(st, 0, e)
+                    raise
+                finally:
+                    if tok is not None:
+                        reset(tok)
+                if st is not None:
+                    end(st, r)
+                return r
+            return send
+        return make
+
+    def single_sync(o):
+        def _send_single_request(self, request, *a, **k):
+            hop(request)
+            return o(self, request, *a, **k)
+        return _send_single_request
+
+    def single_async(o):
+        async def _send_single_request(self, request, *a, **k):
+            hop(request)
+            return await o(self, request, *a, **k)
+        return _send_single_request
+
+    for cls, mk_send, mk_single in ((m.Client, send_sync, single_sync), (m.AsyncClient, send_async, single_async)):
+        per_hop = "_send_single_request" in cls.__dict__
+        if per_hop:
+            _swap(rec, cls, "_send_single_request", mk_single)
+        _swap(rec, cls, "send", mk_send(per_hop))
+
+
+def _hook_aiohttp(rec, m):
+    """aiohttp: ClientSession._request 가 요청 하나, ClientRequest.send 가 실제로 한 번 보내는 곳"""
+    def request(o):
+        async def _request(self, method, str_or_url, *a, **k):
+            if not rec.on:
+                return await o(self, method, str_or_url, *a, **k)
+            st = tok = None
+            try:
+                url = str_or_url
+                try:
+                    url = self._build_url(str_or_url)  # base_url 을 쓰는 세션
+                except Exception:  # noqa: BLE001
+                    pass
+                st = net_begin(rec, method, url, getattr(url, "host", None), sys._getframe(1))
+                if st is not None:
+                    if isinstance(k.get("data"), (str, bytes, bytearray)):
+                        st.req = k["data"]
+                    elif k.get("json") is not None:
+                        st.req = json.dumps(k["json"], ensure_ascii=False, default=str)
+                    tok = _NET_CUR.set(st)
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                r = await o(self, method, str_or_url, *a, **k)
+            except BaseException as e:
+                if st is not None:
+                    rec.net(st, 0, e)
+                raise
+            finally:
+                if tok is not None:
+                    try:
+                        _NET_CUR.reset(tok)
+                    except Exception:  # noqa: BLE001
+                        pass
+            if st is not None:
+                rec.net(st, getattr(r, "status", 0))  # 응답 본문은 스트림이라 남기지 않는다
+            return r
+        return _request
+
+    def send(o):
+        def send(self, *a, **k):  # 코루틴을 그대로 돌려준다 (헤더는 부르기 전에 넣는다)
+            try:
+                st = _NET_CUR.get()
+                if st is not None and not st.done and rec.on:
+                    net_hop(rec, st, self.headers, self.url.host)
+            except Exception:  # noqa: BLE001
+                pass
+            return o(self, *a, **k)
+        return send
+
+    req = getattr(getattr(m, "client_reqrep", None), "ClientRequest", None) or getattr(m, "ClientRequest", None)
+    if req is not None and hasattr(req, "send"):
+        _swap(rec, req, "send", send)
+    _swap(rec, m.ClientSession, "_request", request)
+
+
+def _wsgi(rec):
+    def make(o):
+        def call(self, environ, *a, **k):
+            tok = None
+            if rec.on:
+                try:
+                    tok = tp_inbound(rec, environ.get("HTTP_TRACEPARENT"), environ.get("REQUEST_METHOD"), (environ.get("SCRIPT_NAME") or "") + (environ.get("PATH_INFO") or ""))
+                except Exception:  # noqa: BLE001
+                    pass
+            try:
+                return o(self, environ, *a, **k)
+            finally:
+                if tok is not None:
+                    tp_done(tok)
+        return call
+    return make
+
+
+def _asgi(rec):
+    def make(o):
+        async def call(self, scope, *a, **k):
+            tok = None
+            if rec.on:
+                try:
+                    if scope.get("type") == "http":
+                        header = next((v for n, v in scope.get("headers") or () if bytes(n).lower() == b"traceparent"), None)
+                        tok = tp_inbound(rec, header, scope.get("method"), scope.get("path"))
+                except Exception:  # noqa: BLE001
+                    pass
+            try:
+                return await o(self, scope, *a, **k)
+            finally:
+                if tok is not None:
+                    tp_done(tok)
+        return call
+    return make
+
+
+def hook_http(rec):
+    """기록하는 동안만: 나가는 HTTP(http.client · httpx · aiohttp)와 들어오는 요청(Starlette · Flask · Django)을 감싼다. stop 때 되돌린다"""
+    import importlib.abc
+    import importlib.util
+
+    hooks = {
+        "http.client": _hook_httpclient,
+        "httpx": _hook_httpx,
+        "aiohttp": _hook_aiohttp,
+        "starlette.applications": lambda r, m: _swap(r, m.Starlette, "__call__", _asgi(r)),  # FastAPI 도 여기를 지난다
+        "flask": lambda r, m: [_swap(r, m.Flask, n, _wsgi(r)) for n in ("wsgi_app", "__call__")],
+        "django.core.handlers.wsgi": lambda r, m: _swap(r, m.WSGIHandler, "__call__", _wsgi(r)),
+        "django.core.handlers.asgi": lambda r, m: _swap(r, m.ASGIHandler, "__call__", _asgi(r)),
+        "django.test.client": lambda r, m: [_swap(r, m.ClientHandler, "__call__", _wsgi(r)), _swap(r, m.AsyncClientHandler, "__call__", _asgi(r))],  # 테스트 클라이언트
+    }
+
+    def apply(name):
+        m = sys.modules.get(name)
+        if m is None or name in rec.hooked or rec.done:
+            return
+        try:
+            hooks[name](rec, m)
+            rec.hooked.add(name)
+        except AttributeError:  # 아직 불러오는 중인 모듈: 다음에 다시
+            pass
+        except Exception as e:  # noqa: BLE001
+            rec.hooked.add(name)
+            rec.notes.append(f"HTTP 감싸기 실패 {name}: {e!r}")
+
+    def sweep():
+        for name in hooks:
+            if name not in rec.hooked and name in sys.modules:
+                apply(name)
+
+    sweep()
+
+    class Finder(importlib.abc.MetaPathFinder):  # 기록 중에 처음 불러오는 모듈
+        def find_spec(self, name, path, target=None):
+            try:
+                if len(rec.hooked) < len(hooks):
+                    sweep()
+            except Exception:  # noqa: BLE001
+                pass
+            if name not in hooks or name in rec.hooked:
+                return None
+            try:
+                sys.meta_path.remove(self)
+            except ValueError:
+                return None
+            try:
+                spec = importlib.util.find_spec(name)
+            except Exception:  # noqa: BLE001
+                return None
+            finally:
+                sys.meta_path.insert(0, self)
+            if spec is None or spec.loader is None or not hasattr(spec.loader, "exec_module"):
+                return None
+            orig = spec.loader.exec_module
+
+            def exec_module(module, _o=orig, _n=name):
+                _o(module)
+                try:
+                    if rec.on:
+                        apply(_n)
+                except Exception:  # noqa: BLE001
+                    pass
+            try:
+                spec.loader.exec_module = exec_module
+            except Exception:  # noqa: BLE001
+                pass
+            return spec
+
+    if rec.finder is None:
+        rec.finder = Finder()
+        sys.meta_path.insert(0, rec.finder)
+
+
+def unhook_http(rec):
+    """감싼 것을 원래대로 (다른 도구가 그 위를 다시 감쌌으면 두고, 감싼 것은 기록이 꺼져 있으면 그대로 통과시킨다)"""
+    for owner, name, orig, w, had in reversed(rec.patched):
+        try:
+            if owner.__dict__.get(name) is w:
+                if had:
+                    setattr(owner, name, orig)
+                else:
+                    delattr(owner, name)
+        except Exception:  # noqa: BLE001
+            pass
+    rec.patched = []
+    rec.hooked = set()
+    if rec.finder is not None:
+        try:
+            sys.meta_path.remove(rec.finder)
+        except ValueError:
+            pass
+        rec.finder = None
 
 
 REC = None

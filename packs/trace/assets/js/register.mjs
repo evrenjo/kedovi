@@ -15,9 +15,13 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(process.env.KEDOVI_TRACE_ROOT || process.cwd());
 const OPTS = JSON.parse(process.env.KEDOVI_TRACE_OPTS || '{}');
-globalThis.__kedoviTraceOpts = { ...OPTS, autoStart: process.env.KEDOVI_TRACE_ARMED === '1', net: true };
+// 여러 서버 흐름: 들어온 요청의 traceparent 를 그 요청을 처리하는 동안 기억한다 (나가는 호출이 같은 흐름 id 를 쓴다)
+const { AsyncLocalStorage } = require('node:async_hooks');
+const TP_ALS = new AsyncLocalStorage();
+globalThis.__kedoviTraceOpts = { ...OPTS, autoStart: process.env.KEDOVI_TRACE_ARMED === '1', net: true, traceId: process.env.KEDOVI_TRACE_ID || '', tpCtx: () => { const s = TP_ALS.getStore(); return s ? s.trace : null; } };
 require(path.join(HERE, 'runtime.js'));
 const T = globalThis.__kedoviT;
+require('./tp-node.cjs').install(T, TP_ALS);
 const { instrument } = require('./instrument.cjs');
 const ts = require(process.env.KEDOVI_TRACE_TS);
 const SKIP = /[\\/](node_modules|\.git|coverage)[\\/]|\.d\.[cm]?ts$/;

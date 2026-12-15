@@ -6,6 +6,8 @@
  *   mark(이름) 사용자 동작 (시나리오 한 단계): 그 뒤 부모 없는 호출(이벤트 핸들러 · 렌더 · 이펙트)이 이 아래에 붙는다
  * 값은 자기 속성의 값(data property)만 읽는다. 게터 · toString · toJSON 을 부르지 않는다 (실행이 바뀌지 않게)
  * 설정: globalThis.__kedoviTraceOpts = { maxSteps, maxHits, maxCalls, net } (없으면 기본값)
+ * 여러 서버 흐름 (W3C traceparent): 나가는 로컬 호출에 traceparent 를 붙이고(net 단계 x.tp { trace, span }), 들어온 요청의 것은 서버 쪽(register.mjs · next-dev.cjs)이 inbound() 로 알린다 → dump().tp { id, in }
+ *   설정 traceId(흐름 id, 32자리 16진수) · tpCtx(지금 처리 중인 들어온 요청의 trace id 를 주는 함수). 브라우저는 같은 주소로 가는 호출에만 붙인다 (다른 주소면 사전 요청이 생겨 앱 동작이 바뀐다)
  */
 (function kedoviTraceRuntime(G) {
   'use strict';
@@ -35,6 +37,29 @@
   const push = (s) => { steps.push(s); dirty.add(s.i); soon(); return s; };
   const touch = (i) => { if (i >= 0) { dirty.add(i); soon(); } };
   const notes = [];
+  // ── 여러 서버 흐름 ──
+  const HEX = (n) => { let s = ''; try { const a = new Uint8Array(n / 2); G.crypto.getRandomValues(a); for (const b of a) s += b.toString(16).padStart(2, '0'); } catch (e) { while (s.length < n) s += Math.floor(Math.random() * 16).toString(16); } return s.slice(0, n); };
+  const TP_RE = /^[0-9a-f]{2}-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$/;
+  const TRACE_ID = /^[0-9a-f]{32}$/.test(String(O.traceId || '')) ? O.traceId : HEX(32);
+  const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\]|::1|host\.docker\.internal)$/i;
+  const inbound = [];
+  /** 이 주소로 나가는 호출에 traceparent 를 붙여도 되나 → 주소(절대) | null */
+  const tpTarget = (url) => {
+    try {
+      if (typeof location !== 'undefined' && location.href) { const u = new URL(url, location.href); return u.origin === location.origin ? u : null; }
+      const u = new URL(url);
+      return LOCAL.test(u.hostname) ? u : null;
+    } catch (e) { return null; }
+  };
+  /** 이미 있는 값이면 그것을, 없으면 새로 → { trace, span, value(붙일 헤더 값 | null) } */
+  const tpNext = (have) => {
+    const m = TP_RE.exec(String(have || '').trim().toLowerCase());
+    if (m) return { trace: m[1], span: m[2], value: null };
+    let trace = TRACE_ID;
+    try { const c = O.tpCtx && O.tpCtx(); if (c && /^[0-9a-f]{32}$/.test(c)) trace = c; } catch (e) { /* 없음 */ }
+    const span = HEX(16);
+    return { trace, span, value: `00-${trace}-${span}-01` };
+  };
   const frames = new Map(); // 호출 번호 → 프레임
   const rootCalls = new Map(); // 함수 키 → 부모 없이 불린 수
   let seq = 0;
@@ -306,9 +331,17 @@
       const body = JSON.stringify({ sid: SID, epoch: EPOCH, page: location.pathname + location.search, files: files.map((f) => f[0]), notes, truncated, steps: ids.map((i) => steps[i]) });
       try { origFetch(O.collect, { method: 'POST', body, keepalive: final && body.length < 60000, headers: { 'content-type': 'application/json' } }).catch(() => {}); } catch (e) { /* 페이지 닫힘 */ }
     },
+    /** 서버: 들어온 요청의 traceparent (없으면 parent 가 null). 기록하는 동안만 남긴다 */
+    inbound(info) {
+      if (!on || inbound.length >= 200) return;
+      const m = TP_RE.exec(String((info && info.header) || '').trim().toLowerCase());
+      inbound.push({ trace: m ? m[1] : TRACE_ID, parent: m ? m[2] : null, method: String((info && info.method) || '').toUpperCase(), path: String((info && info.path) || '').split('?')[0], i: steps.length, t: ms() });
+    },
+    tpParse(v) { const m = TP_RE.exec(String(v || '').trim().toLowerCase()); return m ? { trace: m[1], span: m[2] } : null; },
+    tpTarget, tpNext,
     dump(extra) {
       for (const s of steps) delete s._e;
-      return Object.assign({ version: 1, lang: 'js', epoch: EPOCH, startedAt, endedAt: ms(), truncated, maxHits: MAX_HITS, notes, steps }, extra || {});
+      return Object.assign({ version: 1, lang: 'js', epoch: EPOCH, startedAt, endedAt: ms(), truncated, maxHits: MAX_HITS, notes, steps, tp: { id: TRACE_ID, in: inbound.slice() } }, extra || {});
     },
   };
   G.__kedoviT = T;
@@ -356,11 +389,22 @@
           }
         } catch (e) { /* 그대로 보낸다 */ }
       }
+      // 여러 서버 흐름: 로컬(브라우저는 같은 주소)로 가는 호출에 traceparent 를 붙인다. 이미 있으면 그대로 두고 값만 적는다
+      let tp = null;
+      if (on && tpTarget(url)) {
+        try {
+          const h = new Headers((args[1] && args[1].headers) || (input && typeof input === 'object' && input.headers) || undefined);
+          const n = tpNext(h.get('traceparent'));
+          if (n.value) { h.set('traceparent', n.value); args = [args[0], Object.assign({}, args[1] || {}, { headers: h })]; }
+          tp = { trace: n.trace, span: n.span };
+        } catch (e) { /* 그대로 보낸다 */ }
+      }
       const p = orig.apply(this, args);
+      const withTp = (x) => { if (tp) x.tp = tp; return x; };
       p.then((res) => {
-        const x = { method: String(method).toUpperCase(), url, status: res.status, ms: Math.round(now() - t), req: body(init && init.body), res: null };
+        const x = withTp({ method: String(method).toUpperCase(), url, status: res.status, ms: Math.round(now() - t), req: body(init && init.body), res: null });
         res.clone().text().then((txt) => { x.res = body(txt); T.net({ from, x }); }, () => T.net({ from, x }));
-      }, (e) => T.net({ from, x: { method: String(method).toUpperCase(), url, status: 0, ms: Math.round(now() - t), req: body(init && init.body), error: String(e && e.message || e) } }));
+      }, (e) => T.net({ from, x: withTp({ method: String(method).toUpperCase(), url, status: 0, ms: Math.round(now() - t), req: body(init && init.body), error: String(e && e.message || e) }) }));
       return p;
     };
     wrapped.__kedovi = true;
@@ -370,16 +414,24 @@
     const P = G.XMLHttpRequest.prototype;
     const open = P.open;
     const send = P.send;
+    const setHeader = P.setRequestHeader;
     P.open = function (m, u) { this.__ak = { method: String(m).toUpperCase(), url: String(u) }; return open.apply(this, arguments); };
+    P.setRequestHeader = function (k, v) { if (this.__ak && String(k).toLowerCase() === 'traceparent') this.__ak.have = v; return setHeader.apply(this, arguments); };
     P.send = function (b) {
       const info = this.__ak || {};
       if (SKIP_NET && SKIP_NET.test(String(info.url))) return send.apply(this, arguments);
       const from = T.current();
       const t = now();
+      let tp = null;
+      if (on && tpTarget(info.url)) {
+        try { const n = tpNext(info.have); if (n.value) setHeader.call(this, 'traceparent', n.value); tp = { trace: n.trace, span: n.span }; } catch (e) { /* 그대로 보낸다 */ }
+      }
       this.addEventListener('loadend', () => {
         let res = null;
         try { res = this.responseType === '' || this.responseType === 'text' ? String(this.responseText).slice(0, 20000) : `(${this.responseType})`; } catch (e) { /* 읽지 못함 */ }
-        T.net({ from, x: { method: info.method, url: info.url, status: this.status, ms: Math.round(now() - t), req: typeof b === 'string' ? b.slice(0, 20000) : null, res } });
+        const x = { method: info.method, url: info.url, status: this.status, ms: Math.round(now() - t), req: typeof b === 'string' ? b.slice(0, 20000) : null, res };
+        if (tp) x.tp = tp;
+        T.net({ from, x });
       });
       return send.apply(this, arguments);
     };

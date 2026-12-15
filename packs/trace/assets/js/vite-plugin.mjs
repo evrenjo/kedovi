@@ -47,7 +47,7 @@ export default function kedoviTrace(opts) {
       return r ? { code: r.code, map: null } : undefined;
     },
     transformIndexHtml() {
-      const o = { maxSteps: opts.maxSteps || 30000, maxHits: opts.maxHits || 30, collect: '/__kedovi/trace' };
+      const o = { maxSteps: opts.maxSteps || 30000, maxHits: opts.maxHits || 30, collect: '/__kedovi/trace', traceId: process.env.KEDOVI_TRACE_ID || '' };
       return [{ tag: 'script', injectTo: 'head-prepend', children: `globalThis.__kedoviTraceOpts=${JSON.stringify(o)};\n${runtime}` }];
     },
     configureServer(server) {

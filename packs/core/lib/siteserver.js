@@ -1,5 +1,5 @@
 // kedovi docs serve 의 쓰기 길 (이 PC 의 사이트 서버만): GET /_api/whoami · POST /_api/comment · /_api/board · /_api/issue · 실행 흐름 기록 GET /_api/traces · POST /_api/traces/pin · GET /_trace/….
-// 「기록」 탭 (이 PC 전용, lib/sitelocal.js): GET /_api/local/list?kind=reports|handoffs · /_api/local/doc?kind=…&f=<경로> · /_api/local/requests. 옛 보고 서버 주소(/reports/… · /handoffs/… · /traces/…)는 새 화면으로 넘긴다.
+// 「기록」 탭 (이 PC 전용, lib/sitelocal.js): GET /_api/local/list?kind=reports|handoffs · /_api/local/doc?kind=…&f=<경로> · /_api/local/requests · /_api/local/request?no=<번호> · /_api/local/reqdiff?repo=…&sha=…|dir=…. 옛 보고 서버 주소(/reports/… · /handoffs/… · /traces/…)는 새 화면으로 넘긴다.
 // 원격이 있고 이 PC 인증이 되면 원격(GitLab · GitHub)에 만들고, 아니면 워크스페이스 파일에 쓰고 그 파일만 git 커밋한다. 쓴 뒤 사이트를 다시 만든다.
 // 지킴: 127.0.0.1 에서만 듣고(서버), Host 가 이 PC 주소여야 하고(서버), Origin 이 있으면 같은 주소여야 하며, POST 는 JSON 만 (다른 사이트의 폼 · 단순 요청 차단).
 // Node 기본 모듈만.
@@ -135,6 +135,17 @@ function localApi(ctx, req, res, name, url) {
   try {
     const kind = url.searchParams.get('kind') || '';
     if (name === 'requests') { const r = SL.requests(ctx.root); send(res, 200, r ? { ok: true, ...r } : { ok: false, error: '이 PC 의 아이디가 없습니다 (git config user.name)' }); return true; }
+    if (name === 'request') { // 요청 하나의 묶음: 코드(커밋 · 작성 중) · 실행 흐름 기록 · 진행
+      const no = Number(url.searchParams.get('no'));
+      const r = Number.isInteger(no) && no > 0 ? SL.request(ctx.root, no) : null;
+      send(res, r ? 200 : 404, r ? { ok: true, ...r } : { ok: false, error: '없는 요청입니다 (kedovi requests list --all)' });
+      return true;
+    }
+    if (name === 'reqdiff') { // 그 묶음의 차이 글 (커밋 sha 또는 작성 중인 폴더)
+      const d = SL.requestDiff(ctx.root, { repo: url.searchParams.get('repo') || '', sha: url.searchParams.get('sha') || '', dir: url.searchParams.get('dir') || '' });
+      send(res, d ? 200 : 404, d ? { ok: true, ...d } : { ok: false, error: '차이를 읽지 못했습니다 (없는 커밋 · 폴더)' });
+      return true;
+    }
     if (!SL.KINDS[kind]) { send(res, 400, { ok: false, error: 'kind 는 reports · handoffs' }); return true; }
     if (name === 'list') { send(res, 200, { ok: true, kind, items: SL.list(ctx.root, kind) }); return true; }
     if (name === 'doc') {
@@ -201,7 +212,10 @@ function traceApi(ctx, req, res, name) {
     const s = T.settings(ctx.root);
     let running = null;
     try { const l = JSON.parse(fs.readFileSync(path.join(T.baseOf(ctx.root), 'auto.lock'), 'utf8')); try { process.kill(l.pid, 0); running = l; } catch { running = null; } } catch { /* 없음 */ }
-    send(res, 200, { ok: true, items: T.index(ctx.root), settings: s, running });
+    const items = T.index(ctx.root);
+    let packOn = true; // 팩이 꺼져 있으면 훅이 없어 자동 기록이 돌지 않는다 (설정은 켜짐으로 남아 있어도)
+    try { const w = JSON.parse(fs.readFileSync(path.join(ctx.root, 'workspace.json'), 'utf8')); packOn = !Array.isArray(w.packs) || w.packs.includes('trace'); } catch { /* 워크스페이스 밖 */ }
+    send(res, 200, { ok: true, items, flows: T.flows ? T.flows(items) : [], settings: s, running, packOn });
     return true;
   }
   if (req.method !== 'POST') { send(res, 405, { ok: false, error: 'POST 만' }); return true; }

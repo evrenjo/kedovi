@@ -34,6 +34,28 @@
       "scope": "팀 (workspace.json)"
     },
     {
+      "id": "request-code",
+      "topic": "(?:요청|업무).{0,10}(?:코드|커밋|diff|뭐가?\\s*바뀌|어디.{0,4}(?:고쳤|바꿨))|#?\\d+\\s*번\\s*(?:요청|업무)?.{0,8}(?:뭐가?\\s*바뀌|커밋|diff|코드)|요청별\\s*(?:디버깅|코드|커밋)",
+      "when": {
+        "packOn": "core"
+      },
+      "say": "요청의 코드 · 실행 흐름 (kedovi requests code)",
+      "why": "요청 하나로 바뀐 코드(repo 별 커밋 · 작성 중 변경)와 그 번호의 실행 흐름 기록을 한 화면에 모아 본다",
+      "cmd": "kedovi requests code <번호>",
+      "scope": "이 PC"
+    },
+    {
+      "id": "trace-flow",
+      "topic": "(?:여러|두|세)\\s*(?:서버|서비스).{0,12}(?:흐름|호출|디버깅|따라)|서버\\s*간\\s*(?:호출|흐름)|(?:web|프론트|화면).{0,6}(?:에서|→|->).{0,10}(?:api|백엔드|서버).{0,10}(?:흐름|따라|디버깅)|traceparent|분산\\s*추적",
+      "when": {
+        "packOn": "trace"
+      },
+      "say": "여러 서버 한 흐름 기록 (kedovi trace run --also)",
+      "why": "부르는 서버와 불리는 서버를 함께 기록하고 traceparent 로 이어, 서버를 넘나드는 요청 하나를 한 흐름으로 본다",
+      "cmd": "kedovi trace run --request \"<METHOD> <주소>\" --also <repo>@<포트>",
+      "scope": "이 PC"
+    },
+    {
       "id": "screens-pack",
       "topic": "프로토타입|화면\\s*설계|퍼블리싱|퍼블\\b|와이어프레임|figma|피그마",
       "when": {

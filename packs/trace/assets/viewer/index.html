@@ -515,7 +515,7 @@ function header() {
   const nSql = steps.filter((s) => s.k === 'sql').reduce((n, s) => n + ((s.x && s.x.qs) || []).length, 0);
   const nEx = steps.filter((s) => s.k === 'ex').length;
   const chips = [
-    `<span class="chip">${m.mode === 'request' ? '요청' : m.mode === 'web' ? '시나리오' : '테스트'} <b>${esc(m.mode === 'request' ? `${m.request.method} ${m.request.url}` : m.entry)}</b></span>`,
+    `<span class="chip">${m.mode === 'request' ? '요청' : m.mode === 'web' ? '시나리오' : m.mode === 'serve' ? '받은 요청' : '테스트'} <b>${esc(m.mode === 'request' ? `${m.request.method} ${m.request.url}` : m.mode === 'serve' ? (m.title || '') : m.entry)}</b></span>`,
     `<span class="chip">repo <b>${esc(m.repo)}</b></span>`,
     `<span class="chip">함수 <b>${nCalls}</b></span>`,
     nSql || m.lang === 'java' ? `<span class="chip">SQL <b>${nSql}</b></span>` : '',

@@ -7,7 +7,7 @@ const path = require('path');
 
 /** 종류 → 워크스페이스 안 폴더 */
 const KINDS = { reports: path.join('.agents', 'reports'), handoffs: 'handoffs' };
-const VIEW = { reports: '_/reports.html', handoffs: '_/handoffs.html', requests: '_/requests.html' };
+const VIEW = { reports: '_/reports.html', handoffs: '_/handoffs.html', requests: '_/requests.html', request: '_/request.html' };
 const MAX_LIST = 500;
 
 const posix = (p) => p.split(path.sep).join('/');
@@ -116,6 +116,18 @@ function requests(root) {
   return { id, file: posix(path.relative(root, L.fileOf(root, id))), rows };
 }
 
+/** 요청 하나의 묶음 (코드 · 실행 흐름 · 진행): lib/reqlinks.js bundle. 없으면 null */
+function request(root, no) {
+  const W = require('./workspace');
+  const id = W.devId(root) || '';
+  if (!id) return null;
+  return require('./reqlinks').bundle(root, W.load(root), id, Number(no));
+}
+/** 그 묶음의 차이 글: { repo, sha } (커밋) | { repo, dir } (작성 중) → { text, cut } | null */
+function requestDiff(root, q) {
+  return require('./reqlinks').diff(root, require('./workspace').load(root), q);
+}
+
 /**
  * 옛 주소 → 새 주소 (사이트 맨 위 기준, 없으면 null).
  * 보고 서버 때의 주소: /reports/<날짜>/<시각>.html · /handoffs/<…>.html · /traces/<…> · / · /index.html · /설정.html
@@ -134,4 +146,4 @@ function legacyPath(pathname) {
   return null;
 }
 
-module.exports = { KINDS, VIEW, fileOf, isDraft, list, doc, requests, legacyPath };
+module.exports = { KINDS, VIEW, fileOf, isDraft, list, doc, requests, request, requestDiff, legacyPath };

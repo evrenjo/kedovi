@@ -87,6 +87,7 @@ async function run(opts, ROOT, dir, lang, h) {
   const fw = webFramework(dir);
   job.framework = fw;
   const NO_WEB = '화면 기록은 Next.js 또는 Vite 개발 서버가 있는 프로젝트만 됩니다';
+  if (opts.hold && fw === 'next' && !opts.serve) fail('Next.js 서버는 함께 기록(--also)의 불리는 쪽이 될 수 없습니다. Next.js 쪽에서 기록을 시작하고 다른 서버를 --also 로 주세요');
   if (opts.request && fw === 'next' && !opts.serve) return runNextRequest(opts, ROOT, dir, job, h);
   if (opts.request) return runServer(opts, ROOT, dir, job, h);
   if (opts.test) {
@@ -260,11 +261,11 @@ async function runServer(opts, ROOT, dir, job, h) {
   if (!pids().length) { killGroup(child); fail(`서버 프로세스에 기록기가 올라가지 않았습니다 (Node 22.15 이상 · NODE_OPTIONS 를 지우는 실행기인지 확인).\n${tail(logFile)}`); }
   signal();
   await new Promise((r) => setTimeout(r, 200));
-  process.stdout.write(`… ${req.method} ${req.url}\n`);
+  if (!opts.hold) process.stdout.write(`… ${req.method} ${req.url}\n`);
   const headers = {};
   for (const x of opts.headers || []) { const i = x.indexOf(':'); if (i > 0) headers[x.slice(0, i).trim()] = x.slice(i + 1).trim(); }
   if (opts.data && !Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) headers['Content-Type'] = /^\s*[[{]/.test(opts.data) ? 'application/json' : 'text/plain';
-  const response = await request(req.method, req.url, headers, opts.data);
+  const response = await (h.fire || ((o, ...a) => request(...a)))(opts, req.method, req.url, headers, opts.data);
   await new Promise((r) => setTimeout(r, 300));
   signal();
   const want = pids();

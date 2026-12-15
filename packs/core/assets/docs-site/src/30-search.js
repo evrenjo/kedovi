@@ -51,7 +51,7 @@
     var out = [];
     var walk = function (items, tab) { (items || []).forEach(function (x) { if (x.items) walk(x.items, tab); else if (x.v && !x.hide) out.push({ href: DS.url(x.p), t: x.t, c: tab + " › " + x.t, k: "메뉴" }); }); };
     (NAV.groups || []).forEach(function (g) { walk(g.items, g.group); });
-    (NAV.me || []).forEach(function (x) { out.push({ href: DS.url(x.p), t: x.t, c: "나 › " + x.t, k: "메뉴" }); });
+    (NAV.me || []).forEach(function (x) { if (x.hide) return; out.push({ href: DS.url(x.p), t: x.t, c: "나 › " + x.t, k: "메뉴" }); });
     if (db) {
       (db.features || []).forEach(function (f) {
         var fc = "기능 › " + f.no + " " + (f.name || f.title);

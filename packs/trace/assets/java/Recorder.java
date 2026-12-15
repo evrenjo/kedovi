@@ -1,10 +1,12 @@
 // 실행 흐름 기록기 (Java, JDI): 디버그 포트로 붙은 JVM 에서 프로젝트 코드만 한 줄씩 기록해 JSON 으로 쓴다. kedovi trace run 이 띄운다
 /*
  * 실행: java --add-modules jdk.jdi Recorder.java --port <N> --include <패키지,…> --out <파일> [--entry <클래스>#<메서드>] [--mode test|request]
- *       [--max-steps 5000] [--max-hits 30] [--attach-timeout 600] [--exit-app]
+ *       [--max-steps 5000] [--max-hits 30] [--attach-timeout 600] [--exit-app] [--trace-id <32자리 16진수>] [--no-tp]
  * test    : 대상 JVM 은 suspend=y 로 기다린다. --entry 메서드가 시작될 때부터 끝날 때까지, 그 스레드만 기록
  * request : 대상 JVM(서버)은 이미 돈다. 표준 입력 「start」 에 기록을 켜고, 처음 프로젝트 코드를 탄 스레드만 기록, 「stop」 에 끈다
  * 값은 필드만 읽는다. 대상 JVM 의 메서드는 부르지 않는다 (toString · JPA 지연 로딩이 실행 결과를 바꾸지 않게)
+ * 예외는 HTTP 연결 정보(traceparent)뿐이다: 받은 요청의 헤더 · 메서드 · 경로 읽기, 보내는 요청의 주소 · 메서드 · 헤더 읽기, 로컬 주소로 보내는 요청에 traceparent 헤더 넣기.
+ *   여러 서비스의 기록을 한 흐름으로 잇는 데 쓴다. 흐름 ID = --trace-id > 환경 변수 KEDOVI_TRACE_ID > 처음 받은 요청의 ID > 새로 만든 ID. --no-tp 면 이 부분을 끈다
  * SQL: datasource-proxy 의 afterQuery 가 불릴 때 질의 · 파라미터를 읽는다 (kedovi trace 가 기록할 때만 붙인다)
  */
 import com.sun.jdi.*;
@@ -28,6 +30,8 @@ public class Recorder {
   static List<String> include = new ArrayList<>();
   static int maxSteps = 5000, maxHits = 30, attachTimeout = 600;
   static boolean exitApp = false;
+  static boolean tpOn = true;
+  static String traceIdArg;
   static final int MAX_DEPTH = 3, MAX_ITEMS = 20, MAX_FIELDS = 40, MAX_STR = 500;
   static final Pattern SECRET = Pattern.compile("(?i).*(passw|pwd|secret|token|apikey|api_key|credential|authorization|private_?key).*");
   static final Pattern ACCESSOR = Pattern.compile("^(get|set|is|has)[A-Z].*|^(equals|hashCode|toString|canEqual)$");
@@ -47,10 +51,33 @@ public class Recorder {
   static long t0 = System.currentTimeMillis(), startedAt, endedAt;
   static int callSeq = 0;
 
+  // ── HTTP 연결 정보 (traceparent) ──
+  static final String SERVLET_JAKARTA = "jakarta.servlet.http.HttpServlet", SERVLET_JAVAX = "javax.servlet.http.HttpServlet";
+  static final String SPRING_REQ = "org.springframework.http.client.AbstractClientHttpRequest";
+  static final String HUC = "sun.net.www.protocol.http.HttpURLConnection", JDK_EXCHANGE = "jdk.internal.net.http.MultiExchange";
+  static final String[] HTTP_CLASSES = { SERVLET_JAKARTA, SERVLET_JAVAX, SPRING_REQ, HUC, JDK_EXCHANGE };
+  static final String SIG_STR = "()Ljava/lang/String;", SIG_STR_STR = "(Ljava/lang/String;)Ljava/lang/String;", SIG_SET = "(Ljava/lang/String;Ljava/lang/String;)V";
+  static final Pattern TRACEPARENT = Pattern.compile("^([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}(-.*)?$");
+  static final Pattern HEX32 = Pattern.compile("^[0-9a-f]{32}$");
+  static final Set<ReferenceType> httpArmed = new HashSet<>();
+  static final List<EventRequest> httpReqs = new ArrayList<>();
+  static final List<In> ins = new ArrayList<>();
+  static final Map<Long, In> inNow = new HashMap<>();     // 스레드 → 지금 처리 중인 받은 요청
+  static final Map<Long, Out> outNow = new HashMap<>();   // 스레드 → 지금 실행 중인 Spring 요청
+  static final Map<Long, Step> hucSteps = new HashMap<>(); // HttpURLConnection 객체 → 그 요청 단계 (없으면 null)
+  static final Set<String> noted = new HashSet<>();
+  static final java.util.concurrent.ExecutorService invoker = java.util.concurrent.Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "tp-invoke"); t.setDaemon(true); return t; });
+  static String flowGiven, flowMade;
+  static boolean vmGone = false;
+
+  static class In { long thread; int depth; Method at; String trace, parent, method, path; int i; long t; }
+  static class Out { int depth; Method at; Step step; }
+  static class Net { String method, url, trace, span; int status = -1; long ms = -1; }
+
   static class Frame { int call; String method; int lastStep = -1; boolean muted; int curLine; Map<String, String> vals = new HashMap<>(); Map<Integer, Integer> hits = new HashMap<>(); int depth; }
   static class Step {
     String kind; int call = -1, parent = -1, site = -1, depth, line; String cls, method, src; long t;
-    String args, ret, extra; boolean isCall; int skipped, skippedCalls; LinkedHashMap<String, String> after;
+    String args, ret, extra; boolean isCall; int skipped, skippedCalls; LinkedHashMap<String, String> after; Net net;
   }
 
   public static void main(String[] a) throws Exception {
@@ -66,11 +93,18 @@ public class Recorder {
         case "--max-hits": maxHits = Integer.parseInt(v); i++; break;
         case "--attach-timeout": attachTimeout = Integer.parseInt(v); i++; break;
         case "--exit-app": exitApp = true; break;
+        case "--trace-id": traceIdArg = v; i++; break;
+        case "--no-tp": tpOn = false; break;
         default: break;
       }
     }
     if (port == 0 || outFile == null || include.isEmpty()) { System.err.println("사용법: --port N --include 패키지 --out 파일 [--entry 클래스#메서드] [--mode test|request]"); System.exit(2); }
     if (mode.equals("test") && entryClass == null) { System.err.println("test 모드는 --entry 클래스#메서드 가 필요합니다"); System.exit(2); }
+    String given = traceIdArg != null ? traceIdArg : System.getenv("KEDOVI_TRACE_ID");
+    if (given != null && !given.isBlank()) {
+      given = given.trim().toLowerCase();
+      if (HEX32.matcher(given).matches() && !given.matches("0+")) flowGiven = given; else notes.add("흐름 ID 가 32자리 16진수가 아니어서 쓰지 않았습니다");
+    }
     vm = attach();
     erm = vm.eventRequestManager();
     say("ATTACHED");
@@ -151,6 +185,7 @@ public class Recorder {
       windowReqs.add(r);
     }
     for (ReferenceType t : vm.allClasses()) if (ours(t.name())) armClass(t);
+    if (tpOn) armHttpAll();
     if (th != null) armThread(th);
   }
 
@@ -209,6 +244,7 @@ public class Recorder {
     e.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
     e.enable();
     windowReqs.add(e);
+    for (EventRequest r : httpReqs) if (r.getProperty("tf") == null) { r.disable(); threadFilter(r, th); r.enable(); } // HTTP 중단점도 이 스레드만
   }
 
   static void disarm() {
@@ -247,19 +283,20 @@ public class Recorder {
             if (ev instanceof ClassPrepareEvent) {
               ReferenceType t = ((ClassPrepareEvent) ev).referenceType();
               if (mode.equals("test") && t.name().equals(entryClass) && !recording && !done) entryBreak(t);
-              if (recording) armClass(t);
+              if (recording) { armClass(t); armHttp(t); }
             } else if (ev instanceof BreakpointEvent) {
               BreakpointEvent b = (BreakpointEvent) ev;
               String key = b.thread().uniqueID() + "@" + b.location();
               if (!seenLoc.add(key)) continue;
-              onBreak(b);
-            } else if (ev instanceof MethodExitEvent) onExit((MethodExitEvent) ev);
+              if (b.request().getProperty("http") != null) onHttp(b); else onBreak(b);
+            } else if (ev instanceof MethodExitEvent) { if (ev.request() != null && ev.request().getProperty("http") != null) onHttpExit((MethodExitEvent) ev); else onExit((MethodExitEvent) ev); }
+            else if (ev instanceof ModificationWatchpointEvent) onStatus((ModificationWatchpointEvent) ev);
             else if (ev instanceof MethodEntryEvent) onSql((MethodEntryEvent) ev);
             else if (ev instanceof ExceptionEvent) onException((ExceptionEvent) ev);
           } catch (VMDisconnectedException e) { stop = true; } catch (Exception e) { if (notes.size() < 20) notes.add("기록 오류: " + e); }
         }
       }
-      if (stop) break;
+      if (stop || vmGone) break;
       try { set.resume(); } catch (VMDisconnectedException e) { break; }
     }
     synchronized (Recorder.class) { if (!done) { endedAt = now(); write(); } }
@@ -452,6 +489,385 @@ public class Recorder {
       if (ours(l.declaringType().name())) return true;
     }
     return false;
+  }
+
+  // ── HTTP 연결 정보 (traceparent): 받은 요청 읽기 · 보내는 요청 기록과 헤더 넣기 ──
+  /** 서블릿 진입점 · HTTP 클라이언트 클래스에만 중단점 (JDK 메서드 전체에 걸지 않는다). 나중에 올라오는 클래스도 */
+  static void armHttpAll() {
+    for (String n : HTTP_CLASSES) {
+      ClassPrepareRequest r = erm.createClassPrepareRequest();
+      r.addClassFilter(n);
+      r.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
+      r.enable();
+      windowReqs.add(r);
+      for (ReferenceType t : vm.classesByName(n)) armHttp(t);
+    }
+  }
+
+  static void armHttp(ReferenceType t) {
+    if (!tpOn) return;
+    String n = t.name();
+    String kind = n.equals(SERVLET_JAKARTA) || n.equals(SERVLET_JAVAX) ? "in" : n.equals(SPRING_REQ) ? "spring" : n.equals(HUC) ? "huc" : n.equals(JDK_EXCHANGE) ? "jdk" : null;
+    if (kind == null || !httpArmed.add(t)) return;
+    try {
+      for (Method m : t.methods()) {
+        if (m.isAbstract() || m.isNative() || m.location() == null) continue;
+        String mn = m.name();
+        boolean noArgs = m.argumentTypeNames().isEmpty();
+        boolean hit = kind.equals("in") ? mn.equals("service")
+          : kind.equals("spring") ? mn.equals("execute") && noArgs
+          : kind.equals("huc") ? noArgs && (mn.equals("connect") || mn.equals("getOutputStream") || mn.equals("getInputStream"))
+          : mn.equals("<init>");
+        if (!hit) continue;
+        BreakpointRequest b = erm.createBreakpointRequest(m.location());
+        b.putProperty("http", kind);
+        httpReq(b);
+      }
+      if (kind.equals("spring")) { // 걸린 시간 · 상태: execute() 가 끝날 때
+        MethodExitRequest x = erm.createMethodExitRequest();
+        x.addClassFilter(SPRING_REQ);
+        x.putProperty("http", kind);
+        httpReq(x);
+      }
+      if (kind.equals("huc") && vm.canWatchFieldModification()) { // 상태: 응답 코드 필드가 채워질 때
+        for (ReferenceType p : vm.classesByName("java.net.HttpURLConnection")) {
+          Field f = p.fieldByName("responseCode");
+          if (f == null) continue;
+          ModificationWatchpointRequest w = erm.createModificationWatchpointRequest(f);
+          w.putProperty("http", "status");
+          httpReq(w);
+        }
+      }
+    } catch (ClassNotPreparedException e) { httpArmed.remove(t); }
+  }
+
+  static void httpReq(EventRequest r) {
+    if (target != null) threadFilter(r, target);
+    r.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
+    r.enable();
+    windowReqs.add(r);
+    httpReqs.add(r);
+  }
+
+  static void threadFilter(EventRequest r, ThreadReference th) {
+    if (r instanceof BreakpointRequest) ((BreakpointRequest) r).addThreadFilter(th);
+    else if (r instanceof MethodExitRequest) ((MethodExitRequest) r).addThreadFilter(th);
+    else if (r instanceof WatchpointRequest) ((WatchpointRequest) r).addThreadFilter(th);
+    r.putProperty("tf", Boolean.TRUE);
+  }
+
+  static void noteOnce(String key, String msg) { if (noted.add(key) && notes.size() < 20) notes.add(msg); }
+
+  static String hex(int bytes) {
+    byte[] b = new byte[bytes];
+    do { new java.security.SecureRandom().nextBytes(b); } while (new BigInteger(1, b).signum() == 0);
+    StringBuilder s = new StringBuilder();
+    for (byte x : b) s.append(String.format("%02x", x));
+    return s.toString();
+  }
+
+  /** 받은 요청이 없을 때 쓰는 흐름 ID */
+  static String flow() {
+    if (flowGiven != null) return flowGiven;
+    if (flowMade == null) flowMade = hex(16);
+    return flowMade;
+  }
+
+  /** traceparent 헤더 → [trace, span]. 모양이 다르면 null */
+  static String[] parseTp(String h) {
+    if (h == null) return null;
+    java.util.regex.Matcher m = TRACEPARENT.matcher(h.trim().toLowerCase());
+    if (!m.matches() || m.group(1).equals("ff") || m.group(2).matches("0+") || m.group(3).matches("0+")) return null;
+    if (m.group(1).equals("00") && m.group(4) != null) return null;
+    return new String[] { m.group(2), m.group(3) };
+  }
+
+  /** 헤더를 넣는 주소: 이 PC 에서 도는 다른 서비스뿐 */
+  static boolean localHost(String host) {
+    if (host == null) return false;
+    String h = host.trim().toLowerCase();
+    if (h.startsWith("[") && h.endsWith("]")) h = h.substring(1, h.length() - 1);
+    return h.equals("localhost") || h.equals("127.0.0.1") || h.equals("::1") || h.equals("0:0:0:0:0:0:0:1") || h.equals("host.docker.internal");
+  }
+
+  static String hostOf(String url) {
+    try { return url == null ? null : java.net.URI.create(url).getHost(); } catch (Exception e) { return null; }
+  }
+
+  /** 그 깊이의 프레임이 아직 그 메서드인가 (받은 요청 · 보낸 요청이 아직 진행 중인지. 끝남 이벤트 없이 본다) */
+  static boolean onStack(ThreadReference th, int depth, Method at) {
+    try {
+      int count = th.frameCount();
+      return depth <= count && th.frame(count - depth).location().method().equals(at);
+    } catch (Exception e) { return false; }
+  }
+
+  static In inOf(ThreadReference th) {
+    In in = inNow.get(th.uniqueID());
+    if (in != null && !onStack(th, in.depth, in.at)) { inNow.remove(th.uniqueID()); in = null; }
+    return in;
+  }
+
+  static Out outOf(ThreadReference th) {
+    Out o = outNow.get(th.uniqueID());
+    if (o != null && !onStack(th, o.depth, o.at)) { outNow.remove(th.uniqueID()); o = null; }
+    return o;
+  }
+
+  static StringReference pin(String s) {
+    for (int i = 0; ; i++) {
+      StringReference r = vm.mirrorOf(s);
+      try { r.disableCollection(); return r; } catch (ObjectCollectedException e) { if (i >= 3) throw e; }
+    }
+  }
+
+  static void unpin(ObjectReference r) { try { if (r != null) r.enableCollection(); } catch (Exception ignore) { } }
+
+  static String sval(Value v) { return v instanceof StringReference ? ((StringReference) v).value() : null; }
+
+  static boolean bval(Value v) { return v instanceof BooleanValue && ((BooleanValue) v).value(); }
+
+  static boolean has(ObjectReference o, String name, String sig) {
+    return o.referenceType() instanceof ClassType && ((ClassType) o.referenceType()).concreteMethodByName(name, sig) != null;
+  }
+
+  /**
+   * 대상 JVM 의 메서드를 그 스레드에서만 부른다 (HTTP 연결 정보 전용). 메서드가 없으면 null.
+   * 부르는 동안 그 스레드가 프로젝트 코드의 중단점(요청 래퍼의 getHeader 등)에 걸리면 호출이 끝나지 않으므로, 그 사이에 온 이벤트는 기록하지 않고 바로 풀어 준다
+   */
+  static Value call(ThreadReference th, ObjectReference o, String name, String sig, Value... args) throws Exception {
+    if (o == null || !(o.referenceType() instanceof ClassType)) return null;
+    Method m = ((ClassType) o.referenceType()).concreteMethodByName(name, sig);
+    if (m == null) return null;
+    java.util.concurrent.Future<Value> f = invoker.submit(() -> o.invokeMethod(th, m, Arrays.asList(args), ObjectReference.INVOKE_SINGLE_THREADED));
+    EventQueue q = vm.eventQueue();
+    while (!f.isDone()) {
+      EventSet set = q.remove(2);
+      if (set == null) continue;
+      for (Event ev : set) {
+        if (ev instanceof VMDeathEvent || ev instanceof VMDisconnectEvent) vmGone = true;
+        else if (ev instanceof ClassPrepareEvent && recording) { ReferenceType t = ((ClassPrepareEvent) ev).referenceType(); armClass(t); armHttp(t); }
+      }
+      try { set.resume(); } catch (VMDisconnectedException e) { vmGone = true; }
+    }
+    try { return f.get(); } catch (java.util.concurrent.ExecutionException e) {
+      Throwable c = e.getCause();
+      throw c instanceof Exception ? (Exception) c : new RuntimeException(c);
+    }
+  }
+
+  static String callStr(ThreadReference th, ObjectReference o, String name, String sig, Value... args) throws Exception {
+    for (int i = 0; ; i++) {
+      try { return sval(call(th, o, name, sig, args)); } catch (ObjectCollectedException e) { if (i >= 1) throw e; } // 돌려받은 문자열이 읽기 전에 수거됨: 한 번 더
+    }
+  }
+
+  static void onHttp(BreakpointEvent b) {
+    if (done || !recording) return;
+    ThreadReference th = b.thread();
+    String kind = (String) b.request().getProperty("http");
+    try {
+      if (kind.equals("in")) { if (target == null || th.equals(target)) onInbound(th); }
+      else if (!th.equals(target)) return; // 보내는 요청은 기록하는 스레드 것만
+      else if (kind.equals("spring")) onSpring(th);
+      else if (kind.equals("huc")) onHuc(th, b.location().method().name());
+      else if (kind.equals("jdk")) onJdkClient(th);
+    } catch (VMDisconnectedException e) { throw e; } catch (Exception e) {
+      noteOnce("http:" + kind, (kind.equals("in") ? "받은 요청의 traceparent 를 읽지 못했습니다: " : "보내는 요청에 traceparent 를 넣지 못했습니다 (" + kind + "): ") + e);
+    }
+  }
+
+  /** HttpServlet.service(요청, 응답) 진입: 받은 traceparent · 메서드 · 경로 (MockMvc 의 요청도 같은 길로 온다) */
+  static void onInbound(ThreadReference th) throws Exception {
+    if (inOf(th) != null) return; // 같은 요청 안 (service 겹침 · forward)
+    StackFrame f = th.frame(0);
+    List<Value> av = f.getArgumentValues();
+    if (av.isEmpty() || !(av.get(0) instanceof ObjectReference)) return;
+    ObjectReference req = (ObjectReference) av.get(0);
+    if (!has(req, "getHeader", SIG_STR_STR)) return; // HTTP 요청이 아님
+    In in = new In();
+    in.thread = th.uniqueID(); in.depth = th.frameCount(); in.at = f.location().method(); in.i = steps.size(); in.t = now();
+    in.trace = flow();
+    inNow.put(in.thread, in);
+    if (ins.size() < 200) ins.add(in);
+    StringReference name = pin("traceparent");
+    String header;
+    try { header = callStr(th, req, "getHeader", SIG_STR_STR, name); } finally { unpin(name); }
+    String[] tp = parseTp(header);
+    if (tp != null) { in.trace = tp[0]; in.parent = tp[1]; }
+    in.method = callStr(th, req, "getMethod", SIG_STR);
+    in.path = callStr(th, req, "getRequestURI", SIG_STR);
+  }
+
+  /** 보내는 요청 단계 (JS 기록기의 net 단계와 같은 모양) */
+  static Step netStep(ThreadReference th, Net n) throws Exception {
+    if (steps.size() >= maxSteps) return null;
+    Step s = new Step();
+    s.kind = "net"; s.t = now(); s.depth = ourDepth(th); s.net = n;
+    Frame owner = parentOf(th, th.frameCount() + 1);
+    if (owner != null) { s.call = owner.call; s.site = owner.lastStep; if (owner.lastStep >= 0) s.line = steps.get(owner.lastStep).line; }
+    steps.add(s);
+    return s;
+  }
+
+  /** 이미 있는 헤더면 그 ID 를 적고 둔다. 없고 로컬 주소면 새 값을 돌려준다 (넣는 것은 부른 쪽이) */
+  static String tpFor(ThreadReference th, Net n, String existing, boolean canSet) {
+    if (existing != null) {
+      String[] tp = parseTp(existing);
+      if (tp != null) { n.trace = tp[0]; n.span = tp[1]; }
+      return null;
+    }
+    if (!canSet || !localHost(hostOf(n.url))) return null;
+    In in = inOf(th);
+    n.trace = in != null ? in.trace : flow();
+    n.span = hex(8);
+    return "00-" + n.trace + "-" + n.span + "-01";
+  }
+
+  /** Spring AbstractClientHttpRequest.execute(): RestTemplate · RestClient 가 어떤 클라이언트를 쓰든 여기를 지난다 */
+  static void onSpring(ThreadReference th) throws Exception {
+    if (outOf(th) != null) return; // 가로채기(interceptor) 요청 안의 실제 요청
+    StackFrame f = th.frame(0);
+    ObjectReference req = f.thisObject();
+    int depth = th.frameCount();
+    Method at = f.location().method();
+    if (req == null) return;
+    Net n = new Net();
+    Value uri = call(th, req, "getURI", "()Ljava/net/URI;");
+    if (uri instanceof ObjectReference) { n.url = sval(field((ObjectReference) uri, "string")); if (n.url == null) n.url = callStr(th, (ObjectReference) uri, "toString", SIG_STR); }
+    Value hm = call(th, req, "getMethod", "()Lorg/springframework/http/HttpMethod;");
+    if (hm instanceof ObjectReference) n.method = callStr(th, (ObjectReference) hm, "name", SIG_STR);
+    Value headers = call(th, req, "getHeaders", "()Lorg/springframework/http/HttpHeaders;");
+    if (!(headers instanceof ObjectReference)) throw new IllegalStateException("getHeaders 없음");
+    StringReference name = pin("traceparent");
+    try {
+      String value = tpFor(th, n, callStr(th, (ObjectReference) headers, "getFirst", SIG_STR_STR, name), true);
+      if (value != null) {
+        StringReference v = pin(value);
+        try { call(th, (ObjectReference) headers, "add", SIG_SET, name, v); } catch (Exception e) { n.trace = null; n.span = null; throw e; } finally { unpin(v); }
+      }
+    } finally { unpin(name); }
+    Out o = new Out();
+    o.depth = depth; o.at = at; o.step = netStep(th, n);
+    outNow.put(th.uniqueID(), o);
+  }
+
+  /** java.net.HttpURLConnection: 연결 전 처음 닿는 곳(connect · getOutputStream · getInputStream) */
+  static void onHuc(ThreadReference th, String via) throws Exception {
+    ObjectReference c = th.frame(0).thisObject();
+    if (c == null || hucSteps.containsKey(c.uniqueID())) return;
+    if (hucSteps.size() > 500) hucSteps.clear();
+    Out sp = outOf(th);
+    if (sp != null) { hucSteps.put(c.uniqueID(), sp.step); return; } // Spring 요청이 이미 헤더를 넣고 기록했다 (상태만 여기서 채운다)
+    hucSteps.put(c.uniqueID(), null);
+    Net n = new Net();
+    n.method = sval(fieldUp(c, "method"));
+    if (via.equals("getOutputStream") && "GET".equals(n.method)) n.method = "POST"; // 본문을 쓰면 JDK 가 POST 로 바꾼다
+    Value u = fieldUp(c, "url");
+    if (u instanceof ObjectReference) {
+      ObjectReference url = (ObjectReference) u;
+      int port = intField(url, "port");
+      n.url = sval(field(url, "protocol")) + "://" + sval(field(url, "host")) + (port >= 0 ? ":" + port : "") + (sval(field(url, "file")) == null ? "" : sval(field(url, "file")));
+    }
+    boolean open = !bval(fieldUp(c, "connected")) && !bval(fieldUp(c, "connecting")); // 연결 뒤에는 헤더를 못 바꾼다
+    StringReference name = pin("traceparent");
+    try {
+      String existing = null;
+      Value reqs = fieldUp(c, "requests");
+      if (reqs instanceof ObjectReference) { // 필드로 읽는다 (sun.net.www.MessageHeader)
+        ObjectReference mh = (ObjectReference) reqs;
+        Value ks = field(mh, "keys"), vs = field(mh, "values");
+        int nk = intField(mh, "nkeys");
+        if (ks instanceof ArrayReference && vs instanceof ArrayReference) {
+          for (int i = 0; i < nk && i < ((ArrayReference) ks).length(); i++) if ("traceparent".equalsIgnoreCase(sval(((ArrayReference) ks).getValue(i)))) existing = sval(((ArrayReference) vs).getValue(i));
+        }
+      } else if (open) existing = callStr(th, c, "getRequestProperty", SIG_STR_STR, name);
+      String value = tpFor(th, n, existing, open);
+      if (value != null) {
+        StringReference v = pin(value);
+        try { call(th, c, "setRequestProperty", SIG_SET, name, v); } catch (Exception e) { n.trace = null; n.span = null; throw e; } finally { unpin(v); }
+      }
+    } finally { unpin(name); }
+    hucSteps.put(c.uniqueID(), netStep(th, n));
+  }
+
+  /** java.net.http.HttpClient: 요청 헤더는 바꿀 수 없어, 보내기 직전(MultiExchange 생성)에 내부 요청의 시스템 헤더로 넣는다 */
+  static void onJdkClient(ThreadReference th) throws Exception {
+    if (outOf(th) != null) return; // Spring 요청이 이미 헤더를 넣고 기록했다
+    ObjectReference req = null;
+    for (Value v : th.frame(0).getArgumentValues()) if (v instanceof ObjectReference && ((ObjectReference) v).referenceType().name().equals("jdk.internal.net.http.HttpRequestImpl")) { req = (ObjectReference) v; break; }
+    if (req == null) return;
+    Net n = new Net();
+    n.method = sval(field(req, "method"));
+    Value uri = field(req, "uri");
+    if (uri instanceof ObjectReference) { n.url = sval(field((ObjectReference) uri, "string")); if (n.url == null) n.url = callStr(th, (ObjectReference) uri, "toString", SIG_STR); }
+    StringReference name = pin("traceparent");
+    try {
+      String existing = null;
+      Value uh = field(req, "userHeaders");
+      if (uh instanceof ObjectReference) {
+        Value opt = call(th, (ObjectReference) uh, "firstValue", "(Ljava/lang/String;)Ljava/util/Optional;", name);
+        if (opt instanceof ObjectReference) existing = sval(field((ObjectReference) opt, "value"));
+      }
+      boolean canSet = has(req, "setSystemHeader", SIG_SET);
+      if (!canSet) noteOnce("http:jdk-set", "이 JDK 의 java.net.http 요청에는 traceparent 를 넣지 못합니다");
+      String value = tpFor(th, n, existing, canSet);
+      if (value != null) {
+        StringReference v = pin(value);
+        try { call(th, req, "setSystemHeader", SIG_SET, name, v); } catch (Exception e) { n.trace = null; n.span = null; throw e; } finally { unpin(v); }
+      }
+    } finally { unpin(name); }
+    netStep(th, n);
+  }
+
+  /** Spring execute() 끝: 걸린 시간 · 상태 (응답 객체의 필드에서. 모르면 뺀다) */
+  static void onHttpExit(MethodExitEvent e) throws Exception {
+    if (done || !recording || !e.method().name().equals("execute")) return;
+    ThreadReference th = e.thread();
+    Out o = outNow.get(th.uniqueID());
+    if (o == null || o.depth != th.frameCount() || !o.at.equals(e.method())) return;
+    outNow.remove(th.uniqueID());
+    if (o.step == null) return;
+    Net n = o.step.net;
+    n.ms = now() - o.step.t;
+    if (n.status > 0 || !(e.returnValue() instanceof ObjectReference)) return;
+    for (String holder : new String[] { "response", "connection" }) { // JDK HttpClient 응답 · HttpURLConnection
+      Value x = fieldUp((ObjectReference) e.returnValue(), holder);
+      Value code = x instanceof ObjectReference ? fieldUp((ObjectReference) x, "responseCode") : null;
+      if (code instanceof IntegerValue && ((IntegerValue) code).value() > 0) { n.status = ((IntegerValue) code).value(); return; }
+    }
+  }
+
+  /** HttpURLConnection 의 응답 코드가 채워질 때 */
+  static void onStatus(ModificationWatchpointEvent e) {
+    if (done || !recording || e.object() == null || !(e.valueToBe() instanceof IntegerValue)) return;
+    int code = ((IntegerValue) e.valueToBe()).value();
+    Step s = hucSteps.get(e.object().uniqueID());
+    if (code <= 0 || s == null || s.net == null) return;
+    s.net.status = code;
+    s.net.ms = now() - s.t;
+  }
+
+  static String netJson(Net n) {
+    StringBuilder b = new StringBuilder("{\"method\":").append(n.method == null ? "null" : q(n.method)).append(",\"url\":").append(n.url == null ? "null" : q(n.url));
+    if (n.status > 0) b.append(",\"status\":").append(n.status);
+    if (n.ms >= 0) b.append(",\"ms\":").append(n.ms);
+    b.append(",\"req\":null,\"res\":null,\"tp\":").append(n.trace == null ? "null" : "{\"trace\":" + q(n.trace) + ",\"span\":" + q(n.span) + "}");
+    return b.append('}').toString();
+  }
+
+  static String tpJson() {
+    List<In> mine = new ArrayList<>();
+    for (In in : ins) if (target == null || in.thread == target.uniqueID()) mine.add(in); // 기록한 스레드가 받은 요청만
+    StringBuilder b = new StringBuilder("{\"id\":").append(q(flowGiven != null ? flowGiven : !mine.isEmpty() ? mine.get(0).trace : flow())).append(",\"in\":[");
+    for (int i = 0; i < mine.size(); i++) {
+      In in = mine.get(i);
+      if (i > 0) b.append(',');
+      b.append("{\"trace\":").append(q(in.trace)).append(",\"parent\":").append(in.parent == null ? "null" : q(in.parent));
+      b.append(",\"method\":").append(in.method == null ? "null" : q(in.method)).append(",\"path\":").append(in.path == null ? "null" : q(in.path));
+      b.append(",\"i\":").append(in.i).append(",\"t\":").append(in.t).append('}');
+    }
+    return b.append("]}").toString();
   }
 
   // ── 값 읽기 (메서드 호출 없음) ──
@@ -827,7 +1243,9 @@ public class Recorder {
     b.append(",\"truncated\":").append(truncated).append(",\"maxHits\":").append(maxHits);
     b.append(",\"notes\":[");
     for (int i = 0; i < notes.size(); i++) { if (i > 0) b.append(','); b.append(q(notes.get(i))); }
-    b.append("],\"steps\":[\n");
+    b.append("]");
+    if (tpOn) b.append(",\"tp\":").append(tpJson());
+    b.append(",\"steps\":[\n");
     for (int i = 0; i < steps.size(); i++) {
       Step s = steps.get(i);
       if (i > 0) b.append(",\n");
@@ -835,12 +1253,13 @@ public class Recorder {
       if (s.line > 0) b.append(",\"ln\":").append(s.line);
       if (s.cls != null) b.append(",\"cls\":").append(q(s.cls)).append(",\"m\":").append(q(s.method)).append(",\"src\":").append(q(s.src));
       if (s.isCall) b.append(",\"call\":true,\"p\":").append(s.parent).append(",\"site\":").append(s.site).append(",\"args\":").append(s.args == null ? "{}" : s.args);
-      else if (s.site >= 0) b.append(",\"site\":").append(s.site);
+      else if (s.site >= 0 || s.net != null) b.append(",\"site\":").append(s.site);
       if (s.after != null && !s.after.isEmpty()) b.append(",\"after\":").append(obj(s.after));
       if (s.skipped > 0) b.append(",\"skipped\":").append(s.skipped);
       if (s.skippedCalls > 0) b.append(",\"skippedCalls\":").append(s.skippedCalls);
       if (s.kind.equals("return")) b.append(",\"ret\":").append(s.ret == null ? "\"(void)\"" : s.ret);
       if (s.extra != null) b.append(",\"x\":").append(s.extra);
+      if (s.net != null) b.append(",\"x\":").append(netJson(s.net));
       b.append('}');
     }
     b.append("\n]}\n");

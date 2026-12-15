@@ -9,6 +9,7 @@
  *   merge <후보 번호> <업무 번호> [--title "새 제목"]                                  후보를 열린 업무에 붙인다 (같은 일을 다시 말함 · 이어서 하라는 말). --title = 업무 제목을 고친다 (할 일 번호를 더하거나 조건을 고침)
  *   table                                                                              열린 요청 표 (답변 끝에 붙이는 모양)
  *   link                                                                               요청작업 화면 주소 (문서 사이트의 「나 › 요청작업」, 이 PC 에서만 · 본인 요청만). 표가 길면 표 대신 「요청작업: <주소>」 한 줄
+ *   code <번호> [--json]                                                               그 요청의 코드 · 실행 흐름: repo 별 커밋 · 작성 중인 변경 · 실행 흐름 기록 (문서 사이트 「요청작업 › 코드 · 실행 흐름」 주소와 함께)
  *   add "<제목>" [--agent 이름]                                                        손으로 한 줄 더하기 (훅이 못 본 요청 · 「요청작업으로 남겨줘」). 적은 글이 그대로 제목이다
  *   mode [auto|explicit|ask] [--team]                                                  기록 방식: auto = 업무로 보이는 말을 저절로 · explicit = 「요청작업으로 남겨줘」 · 「토픽으로 관리해」 라고 말할 때만 · ask = 안 정함(세션마다 한 번 물음)
  * 장부 = .agents/requests/<id>.md. 요청 시작 훅(hooks/request-ledger.js)이 자동으로 적고, 열린 요청이 있으면 답변 끝 표를 검사한다
@@ -55,6 +56,49 @@ function cmdSet() {
   const r = L.set(ROOT, me(), no, patch);
   if (!r) die(`#${no} 요청이 없습니다 (kedovi requests list --all)`);
   console.log(`✔ #${r.no} ${L.label(r)} · ${r.agent} · ${r.status}${r.progress != null ? ` · ${r.progress}%` : ''}${r.result ? ` · ${r.result}` : ''}`);
+  if (status === '완료') traceOnDone(r.no);
+  return 0;
+}
+
+/** 요청을 완료로 닫으면 그 요청에서 추가 · 바뀐 시험을 뒤에서 실행 흐름으로 기록한다 (trace 팩이 켜져 있고 자동 기록이 켜져 있을 때만. 건수 = vars.requests.traceOnDone, 0 이면 끔) */
+function traceOnDone(no) {
+  try {
+    const fs = require('fs');
+    const ws = require('../lib/workspace').load(ROOT);
+    if (!(ws.packs || []).includes('trace')) return;
+    const n = Number((((ws.vars || {}).requests) || {}).traceOnDone ?? 3);
+    if (!(n >= 1)) return;
+    const tool = path.join(ROOT, 'packs', 'trace', 'bin', 'trace.js');
+    if (!fs.existsSync(tool) || !require(path.join(ROOT, 'packs', 'trace', 'bin', 'store.js')).settings(ROOT).auto) return;
+    const child = require('child_process').spawn(process.execPath, [tool, 'auto', 'run', '--from', 'done', '--req', String(no), '--max', String(Math.min(10, Math.round(n)))], { cwd: ROOT, detached: true, stdio: 'ignore' });
+    child.unref();
+    console.log(`  🎞 이 요청의 바뀐 시험을 뒤에서 기록합니다 (${Math.min(10, Math.round(n))}건까지). 보기: kedovi requests code ${no}`);
+  } catch { /* 기록은 부가 */ }
+}
+
+/** 요청 하나의 코드 · 실행 흐름: 커밋 · 작성 중인 변경 · 그 요청의 실행 흐름 기록 (화면 주소와 함께) */
+function cmdCode() {
+  const no = Number(argv[1]);
+  if (!Number.isInteger(no) || no <= 0) die('번호가 필요합니다: kedovi requests code <번호> [--json]');
+  const ws = require('../lib/workspace').load(ROOT);
+  const b = require('../lib/reqlinks').bundle(ROOT, ws, me(), no);
+  if (!b) die(`#${no} 요청이 없습니다 (kedovi requests list --all)`);
+  if (has('json')) { console.log(JSON.stringify(b, null, 2)); return 0; }
+  console.log(`#${b.no} ${b.label} · ${b.agent} · ${b.status}${b.pct != null ? ` · ${b.pct}%` : ''}`);
+  if (!b.repos.length) console.log('  커밋 · 작성 중인 변경이 없습니다 (커밋할 때 훅이 요청에 이어 적습니다. 메시지에 #번호를 적어도 됩니다)');
+  for (const r of b.repos) {
+    const files = new Set(r.commits.flatMap((c) => c.files.map((f) => f.path)));
+    console.log(`  ${r.name}: 커밋 ${r.commits.length}건 · 파일 ${files.size}개${r.wip.length ? ` · 작성 중 ${r.wip.reduce((n, w) => n + w.files.length, 0)}개 파일` : ''}`);
+    for (const c of r.commits.slice(0, 8)) console.log(`    ${c.short} ${c.subject}`);
+    if (r.commits.length > 8) console.log(`    … 외 ${r.commits.length - 8}건`);
+  }
+  if (b.traces.length) console.log(`  실행 흐름 기록 ${b.traces.length}건${b.flows.length ? ` · 여러 서버 흐름 ${b.flows.length}건` : ''}`);
+  else console.log(b.traceOn ? '  실행 흐름 기록 없음 (kedovi trace run --test <테스트> --req ' + no + ')' : '  실행 흐름 기록 없음 (trace 팩이 꺼져 있습니다: kedovi upgrade --add trace)');
+  if (b.open && b.others) console.log(`  ⚠ 진행 중인 요청이 ${b.others + 1}건이라 「작성 중」 에는 다른 요청의 변경이 섞여 있을 수 있습니다`);
+  try {
+    const R = require('../lib/reports');
+    if (R.unified(ROOT)) console.log(`화면: http://localhost:${R.ensureServer(ROOT)}/${require('../lib/sitelocal').VIEW.request}?no=${no}`);
+  } catch { /* 사이트 없음 */ }
   return 0;
 }
 
@@ -118,8 +162,9 @@ if (require.main === module) {
   if (c === 'merge') process.exit(cmdMerge());
   if (c === 'table') process.exit(cmdTable());
   if (c === 'link') process.exit(cmdLink());
+  if (c === 'code') process.exit(cmdCode());
   if (c === 'add') process.exit(cmdAdd());
   if (c === 'mode') process.exit(cmdMode());
-  console.log(require('fs').readFileSync(__filename, 'utf8').split('\n').slice(3, 15).map((l) => l.replace(/^ \* ?/, '')).join('\n'));
+  console.log(require('fs').readFileSync(__filename, 'utf8').split('\n').slice(3, 16).map((l) => l.replace(/^ \* ?/, '')).join('\n'));
   process.exit(2);
 }

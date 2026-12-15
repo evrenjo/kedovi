@@ -7,7 +7,9 @@
  *   run --request "<METHOD> <http://localhost:포트/경로>" [--data '<본문>'] [-H 'K: V'] [--serve "<명령>"] [--attach <디버그 포트>]
  *                                                          로컬 서버를 띄워 실제 요청 한 번 (Java bootRun · Python uvicorn 등 · Next.js 계측 개발 서버 · Node npm start). --attach = 이미 띄운 JVM
  *   run --web "<조작 단계>" | --web --manual [--headed]     화면 (Vite · Next.js): goto · click · fill … 단계 또는 직접 조작
- *   공통: [--sql on|off] [--max-steps] [--max-hits 30] [--title "<제목>"] [--timeout 초]. Java 만 [--include 패키지,…], 웹만 [--project <Playwright 프로젝트>]
+ *   run … --also <repo>@<포트>[=<서버 실행 명령>] (여러 번)   부르는 서버들도 함께 기록해 한 흐름으로 (web → ai → batch). 그 repo 의 서버를 이 명령이 띄운다 (명령을 안 주면 찾는다)
+ *                                                          기록기가 나가는 로컬 호출에 traceparent 를 붙이고 들어온 것을 읽어 잇는다. 헤더가 못 닿으면 같은 흐름 안에서 메서드 · 경로로 잇는다
+ *   공통: [--req <요청 번호>] [--sql on|off] [--max-steps] [--max-hits 30] [--title "<제목>"] [--timeout 초]. Java 만 [--include 패키지,…], 웹만 [--project <Playwright 프로젝트>]
  *   list [--n 10]                                          최근 기록
  *   open [파일]                                            브라우저로 (없으면 가장 최근)
  *   auto [on|off]                                          리뷰 · 테스트 뒤 자동 기록 켜기 · 끄기 (기본 켬, 이 PC)
@@ -271,7 +273,81 @@ function dirLang(dir, want) {
 
 let RUN_DIR = null; // 기록하는 프로젝트 폴더 (바뀐 줄을 여기서 본다)
 
+// ───────── 여러 서버 함께 기록 (--also) ─────────
+// 부르는 쪽(이 실행)과 불리는 서버들을 같은 흐름 id(KEDOVI_TRACE_ID)로 함께 기록한다. 불리는 서버는 이 명령이 자식으로 띄워 기록기를 올리고(--hold),
+// 이쪽 기록이 끝나면 멈춰 각자 기록을 쓴다. 기록기는 나가는 로컬 호출에 traceparent 를 붙이고 들어온 것을 읽어, 화면이 기록들을 한 흐름으로 잇는다.
+
+const hex = (n) => require('crypto').randomBytes(n / 2).toString('hex');
+
+/** --also 값: <repo>@<포트>[=<서버 실행 명령>] → { repo, port, serve } */
+function parseAlso(s) {
+  const m = String(s || '').match(/^([^@=\s]+)@(\d{2,5})(?:=(.+))?$/);
+  return m ? { repo: m[1], port: Number(m[2]), serve: m[3] || '' } : null;
+}
+
+/** 불리는 서버들을 띄워 기록기를 올린다 → 끝낼 때 부를 함수 (기록을 쓰게 하고 기다린다) */
+async function startAlso(opts) {
+  const list = (opts.also || []).map((s) => parseAlso(s) || fail(`--also 는 <repo>@<포트>[=<서버 실행 명령>] (예: --also ai@8001 · --also "batch@8090=./gradlew bootRun"): ${s}`));
+  const kids = [];
+  const stopAll = () => { for (const k of kids) killGroup(k.child); };
+  process.on('exit', stopAll);
+  for (const a of list) {
+    const args = [__filename, 'run', '--hold', '--request', `GET http://localhost:${a.port}/`, '--repo', a.repo, '--title', `${a.repo} (함께 기록)`, ...(a.serve ? ['--serve', a.serve] : []), ...(opts.timeout ? ['--timeout', String(opts.timeout)] : []), ...(REQ_OPT && REQ_OPT.length ? ['--req', REQ_OPT.join(',')] : [])];
+    const child = spawn(process.execPath, args, { cwd: process.cwd(), env: process.env, detached: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    const k = { ...a, child, out: '' };
+    kids.push(k);
+    child.stdout.on('data', (b) => { k.out += b.toString(); });
+    child.stderr.on('data', (b) => { k.out += b.toString(); });
+    process.stdout.write(`… 함께 기록: ${a.repo} (포트 ${a.port}) 서버를 띄우는 중\n`);
+  }
+  // 모두 기록기가 올라가고 서버가 열릴 때까지
+  await Promise.all(kids.map((k) => new Promise((resolve) => {
+    const t = setInterval(() => {
+      if (/^HELD\b/m.test(k.out)) { clearInterval(t); resolve(); } else if (k.child.exitCode !== null) { clearInterval(t); stopAll(); fail(`함께 기록할 ${k.repo} 서버를 띄우지 못했습니다.\n${k.out.trim().split('\n').slice(-12).join('\n')}`); }
+    }, 200);
+  })));
+  return async () => {
+    for (const k of kids) { try { k.child.stdin.write('stop\n'); } catch { /* 이미 끝남 */ } }
+    await Promise.all(kids.map((k) => Promise.race([wait(k.child), new Promise((r) => setTimeout(r, 60000))])));
+    process.removeListener('exit', stopAll);
+    stopAll();
+    for (const k of kids) {
+      const link = (k.out.match(/^링크: (.+)$/m) || [])[1];
+      console.log(link ? `함께 기록 ${k.repo}: ${link}` : `⚠ 함께 기록한 ${k.repo} 의 기록이 없습니다: ${k.out.trim().split('\n').slice(-4).join(' | ')}`);
+    }
+  };
+}
+
+/** 요청을 보낸다. --hold(다른 기록이 부르는 서버)면 보내지 않고 멈추라는 말(stdin 의 stop)을 기다린다 */
+async function fire(opts, method, url, headers, data) {
+  if (opts.hold) {
+    process.stdout.write('HELD\n');
+    await new Promise((resolve) => {
+      let buf = '';
+      process.stdin.on('data', (b) => { buf += b.toString(); if (/stop/.test(buf)) resolve(); });
+      process.stdin.on('end', resolve);
+      process.stdin.resume();
+    });
+    process.stdin.pause();
+    return null;
+  }
+  const h = { ...headers };
+  // 흐름의 첫 호출: 받는 서버가 이 기록에서 왔음을 알게 한다 (사용자가 준 traceparent 가 있으면 그대로)
+  if (/^[0-9a-f]{32}$/.test(String(process.env.KEDOVI_TRACE_ID || '')) && !Object.keys(h).some((k) => k.toLowerCase() === 'traceparent')) h.traceparent = `00-${process.env.KEDOVI_TRACE_ID}-${hex(16)}-01`;
+  return request(method, url, h, data);
+}
+
 async function run(opts) {
+  if (!(opts.also && opts.also.length)) return runOne(opts);
+  if (opts.hold) fail('--hold 와 --also 는 함께 쓰지 않습니다');
+  if (!/^[0-9a-f]{32}$/.test(String(process.env.KEDOVI_TRACE_ID || ''))) process.env.KEDOVI_TRACE_ID = hex(32);
+  const stop = await startAlso(opts);
+  try { await runOne(opts); } finally { await stop(); }
+  console.log(`흐름: ${process.env.KEDOVI_TRACE_ID.slice(0, 8)} (기록 ${opts.also.length + 1}건이 한 흐름으로 이어집니다. 문서 사이트 「테스트 › 디버깅 기록」 · 요청 번호가 있으면 「요청작업 › 코드 · 실행 흐름」)`);
+  return undefined;
+}
+
+async function runOne(opts) {
   const { load } = require(path.join(__dirname, '..', '..', 'core', 'lib', 'workspace.js'));
   let ws = null;
   try { ws = load(); } catch { /* 워크스페이스 밖 (--dir 만) */ }
@@ -292,7 +368,7 @@ async function run(opts) {
   if (lang === 'node' || lang === 'web') {
     const jd = jsDir(dir);
     if (opts.test && !fs.existsSync(path.resolve(jd, parseTestFile(opts.test))) && fs.existsSync(path.resolve(dir, parseTestFile(opts.test)))) fail(`테스트 경로는 ${path.relative(dir, jd) || '.'} 기준으로 주세요`);
-    return require('./js').run(opts, ROOT, jd, lang, { fail, freePort, waitPort, request, finish: finishBundle, tail, killGroup, wait, parseRequest });
+    return require('./js').run(opts, ROOT, jd, lang, { fail, freePort, waitPort, request, fire, finish: finishBundle, tail, killGroup, wait, parseRequest });
   }
   const tool = buildTool(dir);
   const files = sourceFiles(dir);
@@ -392,8 +468,8 @@ async function run(opts) {
     const headers = {};
     for (const h of opts.headers || []) { const i = h.indexOf(':'); if (i > 0) headers[h.slice(0, i).trim()] = h.slice(i + 1).trim(); }
     if (opts.data && !Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) headers['Content-Type'] = /^\s*[[{]/.test(opts.data) ? 'application/json' : 'text/plain';
-    process.stdout.write(`… ${reqMethod} ${reqUrl}\n`);
-    response = await request(reqMethod, reqUrl, headers, opts.data);
+    if (!opts.hold) process.stdout.write(`… ${reqMethod} ${reqUrl}\n`);
+    response = await fire(opts, reqMethod, reqUrl, headers, opts.data);
     await new Promise((r) => setTimeout(r, 500)); // 응답 뒤 남은 처리
     rec.stdin.write('stop\n');
   }
@@ -419,11 +495,36 @@ async function run(opts) {
   try { fs.unlinkSync(outFile); } catch { /* 없음 */ }
 }
 
+let REQ_OPT = null; // --req 로 준 번호들
+let HOLD = false; // --hold: 다른 기록이 부르는 서버로 기록 중
+/** 이 기록의 요청 번호들 */
+function reqOf(ROOT) {
+  const nums = (s) => String(s || '').split(/[,\s]+/).map((x) => Number(String(x).replace(/^#/, ''))).filter((n) => Number.isInteger(n) && n > 0);
+  if (REQ_OPT && REQ_OPT.length) return [...new Set(REQ_OPT)];
+  const env = nums(process.env.KEDOVI_TRACE_REQ);
+  if (env.length) return [...new Set(env)];
+  try {
+    const W = require(path.join(__dirname, '..', '..', 'core', 'lib', 'workspace.js'));
+    const id = W.devId(ROOT);
+    return id ? require(path.join(__dirname, '..', '..', 'core', 'lib', 'reqlinks.js')).current(ROOT, id, {}) : [];
+  } catch { return []; }
+}
+
 /** 묶음(meta · trace · files)을 쓰고 요약 · 링크를 찍는다 (모든 언어 공통) */
 function finishBundle(ROOT, meta, trace, files, slug) {
   const store = require('./store');
   // 어디서 시작했나 (자동 기록이면 auto.js 가 넘긴다) · 바뀐 줄 (기록한 repo 의 git 차이)
   try { meta.origin = JSON.parse(process.env.KEDOVI_TRACE_ORIGIN || 'null') || { from: 'manual' }; } catch { meta.origin = { from: 'manual' }; }
+  // 요청 번호(장부 #번호): --req 로 준 것 → 자동 기록이 넘긴 것 → 지금 진행 중인 요청 (하나로 정해질 때만)
+  const req = reqOf(ROOT);
+  if (req.length) meta.req = req;
+  if (HOLD) { // 다른 기록이 부른 서버: 보낸 요청이 없다. 제목 = 받은 요청
+    meta.mode = 'serve'; meta.request = null; meta.response = null;
+    const ins = ((trace.tp || {}).in || []).filter((x) => x.path);
+    meta.title = ins.length ? `${ins[0].method} ${String(ins[0].path).split('?')[0]}${ins.length > 1 ? ` 외 ${ins.length - 1}건` : ''} (받음)` : `${meta.repo} (받은 요청 없음)`;
+  }
+  // 흐름: 여러 서버를 함께 기록하면 같은 id 를 준다 (--also). 기록기가 읽은 traceparent 는 trace.tp 에 남는다
+  if (/^[0-9a-f]{32}$/.test(String(process.env.KEDOVI_TRACE_ID || ''))) meta.flow = process.env.KEDOVI_TRACE_ID;
   const bundle = store.annotate({ meta, trace, files }, RUN_DIR);
   const file = writeBundle(ROOT, bundle, slug);
   let removed = 0;
@@ -525,8 +626,8 @@ async function runPython(opts, ROOT, dir) {
     if (up !== true) { killGroup(child); log.end(); fail(`서버가 ${up === 'exit' ? '시작하다 끝났습니다' : '열리지 않았습니다'}.\n${tail(logFile)}`); }
     child.stdin.write('start\n');
     await seen('ARMED', 10000);
-    process.stdout.write(`… ${req.method} ${req.url}\n`);
-    response = await request(req.method, req.url, headersOf(opts), opts.data);
+    if (!opts.hold) process.stdout.write(`… ${req.method} ${req.url}\n`);
+    response = await fire(opts, req.method, req.url, headersOf(opts), opts.data);
     await new Promise((r) => setTimeout(r, 300)); // 응답 뒤 남은 처리
     child.stdin.write('stop\n');
     await seen('WRITTEN', 30000);
@@ -559,7 +660,7 @@ function main() {
   const pos = [];
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
-    if (a === '-H' || a === '--header') { opts.headers.push(argv[i + 1]); i += 1; } else if (/^--(manual|headed|dry-run|wait)$/.test(a) || (a === '--web' && (argv[i + 1] === undefined || argv[i + 1].startsWith('--')))) {
+    if (a === '-H' || a === '--header') { opts.headers.push(argv[i + 1]); i += 1; } else if (a === '--also') { (opts.also = opts.also || []).push(argv[i + 1]); i += 1; } else if (/^--(manual|headed|dry-run|wait|hold)$/.test(a) || (a === '--web' && (argv[i + 1] === undefined || argv[i + 1].startsWith('--')))) {
       opts[a.slice(2).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = true;
     } else if (a.startsWith('--')) {
       const k = a.slice(2).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
@@ -571,6 +672,11 @@ function main() {
   let root = process.cwd();
   try { root = load().root; } catch { /* 밖 */ }
   const cmd = pos[0];
+  if (opts.req !== undefined) {
+    REQ_OPT = String(opts.req).split(',').map((x) => Number(String(x).trim().replace(/^#/, ''))).filter((n) => Number.isInteger(n) && n > 0);
+    if (!REQ_OPT.length) return fail('--req 는 요청 번호 (예: --req 513 · --req 513,514)');
+  }
+  HOLD = !!opts.hold;
   if (cmd === 'run') return run(opts).catch((e) => fail(e.stack || e.message));
   const store = require('./store');
   if (cmd === 'list' || !cmd) {
@@ -579,11 +685,11 @@ function main() {
     const R = require(path.join(__dirname, '..', '..', 'core', 'lib', 'reports.js'));
     const st = R.readState(root);
     const port = R.servingPort ? R.servingPort(root) : (st && st.pid && R.alive(st.pid) ? st.port : null); // 문서 사이트 서버 하나 (옛 구조면 보고 서버)
-    const FROM = { review: '리뷰', test: '테스트', manual: '직접' };
+    const FROM = { review: '리뷰', test: '테스트', done: '완료', manual: '직접' };
     for (const it of items) {
       const f = path.join(store.baseOf(root), it.rel);
       const ch = it.changed && it.changed.lines ? ` · 바뀐 줄 ${it.changed.run}/${it.changed.lines} 실행` : '';
-      console.log(`${it.at ? new Date(it.at).toLocaleString() : ''} · ${FROM[(it.origin || {}).from] || '직접'}${it.pin ? ' · 📌' : ''} · ${it.title}${ch} · ${port ? urlOf(root, port, f) : path.relative(root, f)}`);
+      console.log(`${it.at ? new Date(it.at).toLocaleString() : ''} · ${FROM[(it.origin || {}).from] || '직접'}${it.pin ? ' · 📌' : ''}${(it.req || []).length ? ` · ${it.req.map((n) => `#${n}`).join(' ')}` : ''} · ${it.title}${ch} · ${port ? urlOf(root, port, f) : path.relative(root, f)}`);
     }
     const site = siteUrl(root);
     if (site) console.log(`문서 사이트에서 모두 보기: ${site}_/debug.html`);
@@ -624,5 +730,5 @@ function siteUrl(root) {
   try { const s = require(path.join(__dirname, '..', '..', 'core', 'lib', 'site.js')).serving(root); return s && s.url ? s.url.replace(/\/?$/, '/') : ''; } catch { return ''; }
 }
 
-module.exports = { buildTool, sourceFiles, packageOf, basePackages, findClass, gradleProject, mavenModule, bootMajor, sqlStarter, mapSources, summary, urlOf, specLang, dirLang, jsDir, splitCmd, parseRequest };
+module.exports = { parseAlso, buildTool, sourceFiles, packageOf, basePackages, findClass, gradleProject, mavenModule, bootMajor, sqlStarter, mapSources, summary, urlOf, specLang, dirLang, jsDir, splitCmd, parseRequest };
 if (require.main === module) main();

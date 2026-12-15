@@ -101,6 +101,14 @@
       "default": "외부 API 가정,수명,CI 자원,환경,한도,실데이터 모양,운영 절차,파이프라인,flaky/TZ,문서 신선도",
       "desc": "운영 결함 분류 목록 (쉼표로). 결함 기록 「분류:」 는 이 중 하나여야 한다. kedovi defects report 가 분류별 잠복 · 해소 시간을 낸다"
     },
+    "requests.linkCommits": {
+      "default": "on",
+      "desc": "커밋할 때 그 커밋을 지금 요청(장부 #번호)에 이어 적을지 (on · off). 문서 사이트 「요청작업 › 코드 · 실행 흐름」 이 요청별로 바뀐 코드를 모을 때 쓴다. 기록은 이 PC 에만"
+    },
+    "requests.traceOnDone": {
+      "default": "3",
+      "desc": "요청을 완료로 닫을 때 그 요청에서 추가 · 바뀐 시험을 실행 흐름으로 자동 기록할 건수 (0 = 끔, 최대 10). trace 팩이 켜져 있고 자동 기록이 켜져 있을 때만"
+    },
     "cases.changedViews": {
       "default": "",
       "desc": "바뀐 대상에 꼭 있어야 하는 관점 (쉼표로, kedovi cases check --changed). 비우면 날짜 경계 · 일부 실패 · 동시 실행 · 외부 응답 이상 가운데 관점표에 있는 것. none = 끔"

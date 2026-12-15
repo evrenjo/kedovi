@@ -142,9 +142,10 @@ async function startNext(opts) {
   const info = nextInfo(root);
   // 서버 기록: 준비(첫 컴파일 · 미리 열기) 동안은 끄고, start() 뒤부터
   const als = new AsyncLocalStorage();
-  globalThis.__kedoviTraceOpts = { maxSteps: opts.maxSteps || 30000, maxHits: opts.maxHits || 30, autoStart: false, net: true, netOwned: true, ctx: () => als.getStore() };
+  globalThis.__kedoviTraceOpts = { maxSteps: opts.maxSteps || 30000, maxHits: opts.maxHits || 30, autoStart: false, net: true, netOwned: true, ctx: () => als.getStore(), traceId: process.env.KEDOVI_TRACE_ID || '', tpCtx: () => { const s = als.getStore(); return s ? s.tp : null; } };
   require('./runtime.js');
   const T = globalThis.__kedoviT;
+  require('./tp-node.cjs').install(T, null); // 서버에서 http 모듈로 나가는 호출 (들어온 요청은 아래 서버가 읽는다)
   delete globalThis.__kedoviTraceOpts;
   const restore = keepFiles(root);
   patchConfig(req, info, opts);
@@ -156,7 +157,7 @@ async function startNext(opts) {
   await app.prepare();
   const col = collector(opts.out);
   const runtime = fs.readFileSync(path.join(__dirname, 'runtime.js'), 'utf8');
-  const bOpts = { maxSteps: opts.maxSteps || 30000, maxHits: opts.maxHits || 30, collect: '/__kedovi/trace', link: true, netSkip: '/_next/|/__nextjs|/__kedovi/' };
+  const bOpts = { maxSteps: opts.maxSteps || 30000, maxHits: opts.maxHits || 30, collect: '/__kedovi/trace', link: true, traceId: process.env.KEDOVI_TRACE_ID || '', netSkip: '/_next/|/__nextjs|/__kedovi/' };
   const tag = `<script>globalThis.__kedoviTraceOpts=${JSON.stringify(bOpts)};\n${runtime}</script>`;
   const server = http.createServer((rq, res) => {
     if (rq.url.startsWith('/__kedovi/trace')) { col.handle(rq, res); return; }
@@ -164,7 +165,10 @@ async function startNext(opts) {
     const f = String(rq.headers['x-kedovi-from'] || '');
     delete rq.headers['x-kedovi-from'];
     injectHtml(res, tag);
-    als.run({ from: f || null, url: rq.url }, () => handle(rq, res));
+    // 여러 서버 흐름: 들어온 요청의 traceparent (페이지 자산 요청은 뺀다)
+    const tpIn = T.tpParse(rq.headers.traceparent);
+    if (!/^\/(_next|__nextjs)\//.test(rq.url)) T.inbound({ header: rq.headers.traceparent, method: rq.method, path: rq.url });
+    als.run({ from: f || null, url: rq.url, tp: tpIn ? tpIn.trace : null }, () => handle(rq, res));
   });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(opts.port, '127.0.0.1', resolve); });
   const url = `http://127.0.0.1:${opts.port}`;

@@ -26,6 +26,7 @@ description: API · 함수 · 배치 · 화면 동작 한 번의 실행 흐름�
 | **화면 e2e 테스트** | 화면 동작. 그 화면을 다루는 Playwright 테스트가 있을 때 (먼저 찾는다) | `kedovi trace run --test e2e/<파일>.spec.ts::<테스트 이름>` (계측한 개발 서버(Vite · Next.js)로 돈다. API 흉내 · 조작은 테스트 그대로. Next.js 는 서버 쪽 API 라우트 · 서버 액션 · 서버 컴포넌트도 같은 기록에) |
 | **화면 조작 단계** | 화면 동작인데 맞는 e2e 테스트가 없을 때 | `kedovi trace run --web "goto /orders; click text=주문하기; wait [role=status]"` |
 | **로컬 서버 요청** | 사용자가 「로컬 데이터로」 · 「실제 서버로」 라고 할 때 (API 만) | `kedovi trace run --request "<METHOD> http://localhost:<포트>/<경로>" [--data '<본문>'] [-H 'K: V']` |
+| **여러 서버 한 흐름** | 요청이 다른 서버를 부르는 데까지 보고 싶을 때 (화면 서버 → API → 다른 서비스) | 위 로컬 서버 요청에 `--also <repo>@<포트>[=<서버 실행 명령>]` 을 붙인다 (부르는 서버마다 한 번). 서버마다 기록이 하나씩 생기고 같은 흐름으로 이어진다 |
 
 - 테스트: 대상을 부르는 기존 테스트가 있으면 그것을 쓴다. 없으면 기록용 테스트를 그 repo 의 테스트 방식대로 새로 만든다.
   - Java API 는 `@SpringBootTest` + `@AutoConfigureMockMvc`, Python API 는 그 프레임워크의 테스트 클라이언트(FastAPI `TestClient` 등), Node API 는 프로젝트가 쓰는 방식(supertest 등). 함수 · 배치는 한 번 부른다.
@@ -58,6 +59,7 @@ description: API · 함수 · 배치 · 화면 동작 한 번의 실행 흐름�
 - 반복문은 줄마다 30회까지 값을 남기고 나머지는 횟수만 센다 (`--max-hits`). 화면은 사용자 동작마다 3000단계까지.
 - SQL 을 빼려면 `--sql off`. Java 기록 범위가 소스의 공통 패키지와 다르면 `--include com.a,com.b`.
 - 지난 기록: `kedovi trace list` · `kedovi trace open [파일]`. 모아 보기는 이 PC 문서 사이트 「테스트 › 디버깅 기록」 (바뀐 줄 표시 · 새 기록 · 지난 기록으로 넘기기).
+- 요청 번호: 요청작업에서 온 일이면 `--req <번호>` 를 붙인다 (안 주면 진행 중 요청이 하나일 때 그 번호). "3번 요청 실행 흐름 보여줘" 는 `kedovi requests code 3` 으로 그 번호의 커밋 · 기록 · 화면 주소를 먼저 본다.
 - 자동 기록: 리뷰 · 테스트가 끝나면 바뀐 코드의 테스트를 뒤에서 기록한다 (`kedovi trace auto` 상태 · `auto off` 끄기 · `auto run --dry-run` 고를 테스트 보기). 사용자가 "방금 바꾼 거 실행 흐름 보여줘" 하면 먼저 `kedovi trace list --n 3` 에 그 기록이 있는지 본다.
 
 ## 하지 않는다

@@ -138,7 +138,62 @@ function entryOf(root, file, b) {
     rel: relOf(root, file), title: m.title || path.basename(file, '.json'), at: m.at || null, mode: m.mode || '', lang: m.lang || '', repo: m.repo || '', entry: m.entry || (m.request ? `${m.request.method} ${m.request.url}` : ''),
     origin: m.origin || { from: 'manual' }, git: m.git || null, changed: m.changed || null, counts: summaryOf(b), truncated: !!(b.trace && b.trace.truncated),
     status: m.response ? (m.response.status || m.response.error || null) : null, size,
+    ...(Array.isArray(m.req) && m.req.length ? { req: m.req } : {}),
+    ...(tpOf(b) ? { tp: tpOf(b) } : {}),
   };
+}
+
+// ───────── 여러 서버 흐름 (W3C traceparent) ─────────
+// 기록기는 나가는 로컬 호출에 traceparent 를 붙이고(net 단계 x.tp { trace, span }) 들어온 요청의 것을 읽는다(trace.tp.in [{ trace, parent, method, path, i, t }]).
+// 목록에는 줄여서 둔다: tp { id(흐름), in: [{ trace, parent, method, path }], out: [{ span, method, path }] }
+
+const pathOf = (u) => { try { return new URL(String(u), 'http://x').pathname; } catch { return String(u || '').split('?')[0]; } };
+function tpOf(b) {
+  const t = (b && b.trace) || {};
+  const m = (b && b.meta) || {};
+  const tp = t.tp || {};
+  const id = String(m.flow || tp.id || '');
+  const ins = (Array.isArray(tp.in) ? tp.in : []).slice(0, 50).map((x) => ({ trace: String(x.trace || ''), parent: x.parent || null, method: String(x.method || ''), path: pathOf(x.path) }));
+  const out = (t.steps || []).filter((s) => s.k === 'net' && s.x && s.x.tp && s.x.tp.span).slice(0, 200).map((s) => ({ span: s.x.tp.span, trace: s.x.tp.trace || '', method: String(s.x.method || ''), path: pathOf(s.x.url) }));
+  if (!/^[0-9a-f]{32}$/.test(id) && !ins.length && !out.length) return null;
+  return { id: /^[0-9a-f]{32}$/.test(id) ? id : '', in: ins, out };
+}
+
+/**
+ * 목록 항목들 → 흐름 [{ id, items: [{ rel, repo, title, at, parent(부른 기록 rel | null), via(이은 호출 「GET /x」), how('헤더' | '주소') }] }] (기록이 둘 이상인 흐름만, 시간순)
+ * 잇는 법: ① 들어온 요청의 parent 가 다른 기록이 보낸 호출의 span 과 같다 (traceparent) ② 헤더가 없으면 같은 흐름 안에서 보낸 호출과 들어온 요청의 메서드 · 경로가 같다
+ */
+function flows(entries) {
+  const by = new Map();
+  for (const e of entries || []) {
+    if (!e.tp) continue;
+    const ids = new Set([e.tp.id, ...e.tp.in.map((x) => x.trace), ...e.tp.out.map((x) => x.trace)].filter(Boolean));
+    for (const id of ids) { if (!by.has(id)) by.set(id, []); if (!by.get(id).includes(e)) by.get(id).push(e); }
+  }
+  const out = [];
+  const seen = new Set();
+  for (const [id, list] of by) {
+    if (list.length < 2) continue;
+    const key = list.map((e) => e.rel).sort().join('|');
+    if (seen.has(key)) continue; // 같은 기록 묶음이 다른 id 로 또 잡힌 것
+    seen.add(key);
+    const items = [...list].sort((a, b) => String(a.at || '').localeCompare(String(b.at || ''))).map((e) => {
+      let parent = null; let via = ''; let how = '';
+      for (const inn of e.tp.in) {
+        const p = inn.parent && list.find((o) => o !== e && o.tp.out.some((x) => x.span === inn.parent));
+        if (p) { parent = p.rel; via = `${inn.method} ${inn.path}`.trim(); how = '헤더'; break; }
+      }
+      if (!parent) {
+        for (const inn of e.tp.in) {
+          const p = list.find((o) => o !== e && o.tp.out.some((x) => x.method === inn.method && x.path === inn.path));
+          if (p) { parent = p.rel; via = `${inn.method} ${inn.path}`.trim(); how = '주소'; break; }
+        }
+      }
+      return { rel: e.rel, repo: e.repo, title: e.title, at: e.at, lang: e.lang, parent, via, how };
+    });
+    out.push({ id, items });
+  }
+  return out;
 }
 function walk(base) {
   const out = [];
@@ -229,4 +284,4 @@ function fileOf(root, rel) {
   return fs.existsSync(f) ? f : null;
 }
 
-module.exports = { DIR, DEFAULTS, baseOf, relOf, settings, setSettings, defaultBranch, parseDiff, changes, annotate, entryOf, index, added, prune, pin, fileOf };
+module.exports = { DIR, DEFAULTS, baseOf, relOf, settings, setSettings, defaultBranch, parseDiff, changes, annotate, entryOf, tpOf, flows, index, added, prune, pin, fileOf };

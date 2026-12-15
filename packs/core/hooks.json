@@ -357,6 +357,12 @@
   ],
   "PostToolUse": [
     {
+      "matcher": "Bash",
+      "script": "hooks/request-commit.js",
+      "timeout": 15,
+      "agents": "all"
+    },
+    {
       "matcher": "Agent|Task",
       "script": "hooks/session-health.js",
       "timeout": 5,

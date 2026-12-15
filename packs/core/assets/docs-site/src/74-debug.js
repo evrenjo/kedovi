@@ -6,7 +6,7 @@
   var DS = window.DS, html = DS.html, H = DS.hooks, V = DS.VIEWS, C = DS.V;
   var Head = C.Head, Tbl = C.Tbl, Empty = C.Empty, Note = C.Note, U = C.U;
   var enc = encodeURIComponent;
-  var FROM = { review: "리뷰", test: "테스트", manual: "직접" };
+  var FROM = { review: "리뷰", test: "테스트", done: "완료", manual: "직접" };
 
   function useTraces() {
     var s = H.useState(null), data = s[0], set = s[1];
@@ -26,6 +26,8 @@
     fetch(DS.url("_api/traces/pin"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ rel: rel, pin: on }) }).then(done, done);
   };
   var viewUrl = function (rel) { return U("_/debug.html", "f=" + enc(rel)); };
+  /* 이 기록이 든 여러 서버 흐름 (없으면 null) */
+  var flowOf = function (d, rel) { return (d.flows || []).filter(function (f) { return f.items.some(function (x) { return x.rel === rel; }); })[0] || null; };
   var size = function (n) { return n > 1048576 ? (n / 1048576).toFixed(1) + "MB" : Math.max(1, Math.round(n / 1024)) + "KB"; };
   var changedCell = function (e) {
     var c = e.changed;
@@ -57,9 +59,9 @@
     var set = function (o) { setF(Object.assign({}, f, o)); };
     var chip = function (k, v, label) { return html`<button type="button" class="chip" aria-pressed=${f[k] === v} onClick=${function () { var o = {}; o[k] = f[k] === v ? (typeof v === "boolean" ? false : "") : v; set(o); }}>${label}</button>`; };
     return html`<div class="view">
-      <${Head} title="디버깅 기록" sub=${items.length + "건 · " + size(total) + " · 자동 기록 " + (st.auto ? "켜짐 (리뷰 · 테스트 뒤 " + st.max + "건까지)" : "꺼짐") + " · 보관 " + st.keep + "건 · " + st.keepMB + "MB" + (d.running ? " · 지금 기록 중" : "")} />
+      <${Head} title="디버깅 기록" sub=${items.length + "건 · " + size(total) + " · 자동 기록 " + (d.packOn === false ? "동작 안 함 (trace 팩 꺼짐: kedovi upgrade --add trace)" : st.auto ? "켜짐 (리뷰 · 테스트 뒤 " + st.max + "건까지)" : "꺼짐") + " · 보관 " + st.keep + "건 · " + st.keepMB + "MB" + (d.running ? " · 지금 기록 중" : "")} />
       <div class="filter-row" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 12px">
-        ${chip("from", "", "전체")}${chip("from", "review", "리뷰")}${chip("from", "test", "테스트")}${chip("from", "manual", "직접")}
+        ${chip("from", "", "전체")}${chip("from", "review", "리뷰")}${chip("from", "test", "테스트")}${chip("from", "done", "완료")}${chip("from", "manual", "직접")}
         ${repos.length > 1 ? html`<select class="tin df-range" value=${f.repo} onChange=${function (e) { set({ repo: e.currentTarget.value }); }}><option value="">모든 repo</option>${repos.map(function (r) { return html`<option key=${r} value=${r}>${r}</option>`; })}</select>` : null}
         ${chip("pin", true, "📌 핀만")}
         <input class="tin" style="max-width:240px;height:30px" placeholder="대상 · 브랜치 찾기" value=${f.q} onInput=${function (e) { set({ q: e.currentTarget.value }); }} />
@@ -69,7 +71,7 @@
         return html`<tr key=${e.rel}>
           <td class="dm">${DS.mdhm(e.at)}</td>
           <td><span class="kind" title=${o.why || ""}>${FROM[o.from] || "직접"}</span></td>
-          <td><b>${e.title}</b>${e.entry && e.entry !== e.title ? html`<div class="muted-s">${e.entry}</div>` : null}${o.why ? html`<div class="muted-s">${o.why}</div>` : null}</td>
+          <td><b>${e.title}</b>${e.entry && e.entry !== e.title ? html`<div class="muted-s">${e.entry}</div>` : null}${o.why ? html`<div class="muted-s">${o.why}</div>` : null}${(e.req || []).length || flowOf(d, e.rel) ? html`<div class="muted-s">${(e.req || []).map(function (n) { return html`<a key=${n} href=${U("_/request.html", "no=" + n)}>#${n}</a> `; })}${flowOf(d, e.rel) ? "여러 서버 흐름 " + flowOf(d, e.rel).items.length + "건" : ""}</div>` : null}</td>
           <td>${e.repo}${g.branch ? html`<div class="muted-s">${g.branch}${g.commit ? " · " + g.commit : ""}${g.dirty ? " · 커밋 전" : ""}</div>` : null}</td>
           <td>${changedCell(e)}</td>
           <td class="num-td">${c.calls || 0} · ${c.sql || 0} · ${c.ex ? html`<span class="state bad">${c.ex}</span>` : 0}${e.truncated ? html` <span class="muted-s">상한</span>` : null}</td>
@@ -96,6 +98,8 @@
           <button type="button" class="abtn" onClick=${function () { pinIt(e.rel, !e.pin, props.reload); }}>${e.pin ? "📌 핀 떼기" : "핀 달기"}</button>
           <a class="abtn" href=${src} target="_blank" rel="noopener">새 창<${DS.Icon} paths=${DS.ICON.ext} size=${14} /></a>
           <a class="abtn" href=${U("_/debug.html")}>목록</a>`} />
+      ${flowOf(d, rel) || (e.req || []).length ? html`<p class="vnote">${(e.req || []).map(function (n) { return html`<a key=${n} class="abtn" href=${U("_/request.html", "no=" + n)}>요청 #${n}</a> `; })}
+        ${flowOf(d, rel) ? html`같은 흐름: ${flowOf(d, rel).items.map(function (x) { return x.rel === rel ? html`<b key=${x.rel}> ${x.repo || x.title} </b>` : html`<a key=${x.rel} href=${viewUrl(x.rel)}> ${x.repo || x.title} </a>`; }).reduce(function (a, x, k) { return k ? a.concat(["→", x]) : [x]; }, [])}` : null}</p>` : null}
       <iframe class="trace-frame" key=${rel} src=${src} title=${"실행 흐름: " + e.title} style="width:100%;height:calc(100vh - 210px);min-height:520px;border:1px solid var(--line);border-radius:10px;background:var(--bg)"></iframe>
     </div>`;
   }

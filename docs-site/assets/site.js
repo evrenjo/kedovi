@@ -566,6 +566,7 @@
     var cur = props.page, tab = props.tab, db = props.db;
     DS.useMy("seen", {});
     var g = tab === "나" ? { group: "나", items: (NAV.me || []).reduce(function (a, x) {
+      if (x.hide) return a; /* 메뉴에 없는 하위 화면 (요청의 코드 · 실행 흐름) */
       if (!x.sec) a.push(x); else { var s = a.find(function (y) { return y.sec === x.sec; }); if (!s) { s = { k: "나/" + x.sec, sec: x.sec, items: [] }; a.push(s); } s.items.push({ p: x.p, t: x.t, v: x.v }); }
       return a;
     }, []), acts: [] } : (NAV.groups || []).find(function (x) { return x.group === tab; }) || (NAV.groups || [])[0] || { group: "", items: [], acts: [] };
@@ -681,7 +682,7 @@
     var out = [];
     var walk = function (items, tab) { (items || []).forEach(function (x) { if (x.items) walk(x.items, tab); else if (x.v && !x.hide) out.push({ href: DS.url(x.p), t: x.t, c: tab + " › " + x.t, k: "메뉴" }); }); };
     (NAV.groups || []).forEach(function (g) { walk(g.items, g.group); });
-    (NAV.me || []).forEach(function (x) { out.push({ href: DS.url(x.p), t: x.t, c: "나 › " + x.t, k: "메뉴" }); });
+    (NAV.me || []).forEach(function (x) { if (x.hide) return; out.push({ href: DS.url(x.p), t: x.t, c: "나 › " + x.t, k: "메뉴" }); });
     if (db) {
       (db.features || []).forEach(function (f) {
         var fc = "기능 › " + f.no + " " + (f.name || f.title);
@@ -2625,7 +2626,7 @@
   var DS = window.DS, html = DS.html, H = DS.hooks, V = DS.VIEWS, C = DS.V;
   var Head = C.Head, Tbl = C.Tbl, Empty = C.Empty, Note = C.Note, U = C.U;
   var enc = encodeURIComponent;
-  var FROM = { review: "리뷰", test: "테스트", manual: "직접" };
+  var FROM = { review: "리뷰", test: "테스트", done: "완료", manual: "직접" };
 
   function useTraces() {
     var s = H.useState(null), data = s[0], set = s[1];
@@ -2645,6 +2646,8 @@
     fetch(DS.url("_api/traces/pin"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ rel: rel, pin: on }) }).then(done, done);
   };
   var viewUrl = function (rel) { return U("_/debug.html", "f=" + enc(rel)); };
+  /* 이 기록이 든 여러 서버 흐름 (없으면 null) */
+  var flowOf = function (d, rel) { return (d.flows || []).filter(function (f) { return f.items.some(function (x) { return x.rel === rel; }); })[0] || null; };
   var size = function (n) { return n > 1048576 ? (n / 1048576).toFixed(1) + "MB" : Math.max(1, Math.round(n / 1024)) + "KB"; };
   var changedCell = function (e) {
     var c = e.changed;
@@ -2676,9 +2679,9 @@
     var set = function (o) { setF(Object.assign({}, f, o)); };
     var chip = function (k, v, label) { return html`<button type="button" class="chip" aria-pressed=${f[k] === v} onClick=${function () { var o = {}; o[k] = f[k] === v ? (typeof v === "boolean" ? false : "") : v; set(o); }}>${label}</button>`; };
     return html`<div class="view">
-      <${Head} title="디버깅 기록" sub=${items.length + "건 · " + size(total) + " · 자동 기록 " + (st.auto ? "켜짐 (리뷰 · 테스트 뒤 " + st.max + "건까지)" : "꺼짐") + " · 보관 " + st.keep + "건 · " + st.keepMB + "MB" + (d.running ? " · 지금 기록 중" : "")} />
+      <${Head} title="디버깅 기록" sub=${items.length + "건 · " + size(total) + " · 자동 기록 " + (d.packOn === false ? "동작 안 함 (trace 팩 꺼짐: kedovi upgrade --add trace)" : st.auto ? "켜짐 (리뷰 · 테스트 뒤 " + st.max + "건까지)" : "꺼짐") + " · 보관 " + st.keep + "건 · " + st.keepMB + "MB" + (d.running ? " · 지금 기록 중" : "")} />
       <div class="filter-row" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 12px">
-        ${chip("from", "", "전체")}${chip("from", "review", "리뷰")}${chip("from", "test", "테스트")}${chip("from", "manual", "직접")}
+        ${chip("from", "", "전체")}${chip("from", "review", "리뷰")}${chip("from", "test", "테스트")}${chip("from", "done", "완료")}${chip("from", "manual", "직접")}
         ${repos.length > 1 ? html`<select class="tin df-range" value=${f.repo} onChange=${function (e) { set({ repo: e.currentTarget.value }); }}><option value="">모든 repo</option>${repos.map(function (r) { return html`<option key=${r} value=${r}>${r}</option>`; })}</select>` : null}
         ${chip("pin", true, "📌 핀만")}
         <input class="tin" style="max-width:240px;height:30px" placeholder="대상 · 브랜치 찾기" value=${f.q} onInput=${function (e) { set({ q: e.currentTarget.value }); }} />
@@ -2688,7 +2691,7 @@
         return html`<tr key=${e.rel}>
           <td class="dm">${DS.mdhm(e.at)}</td>
           <td><span class="kind" title=${o.why || ""}>${FROM[o.from] || "직접"}</span></td>
-          <td><b>${e.title}</b>${e.entry && e.entry !== e.title ? html`<div class="muted-s">${e.entry}</div>` : null}${o.why ? html`<div class="muted-s">${o.why}</div>` : null}</td>
+          <td><b>${e.title}</b>${e.entry && e.entry !== e.title ? html`<div class="muted-s">${e.entry}</div>` : null}${o.why ? html`<div class="muted-s">${o.why}</div>` : null}${(e.req || []).length || flowOf(d, e.rel) ? html`<div class="muted-s">${(e.req || []).map(function (n) { return html`<a key=${n} href=${U("_/request.html", "no=" + n)}>#${n}</a> `; })}${flowOf(d, e.rel) ? "여러 서버 흐름 " + flowOf(d, e.rel).items.length + "건" : ""}</div>` : null}</td>
           <td>${e.repo}${g.branch ? html`<div class="muted-s">${g.branch}${g.commit ? " · " + g.commit : ""}${g.dirty ? " · 커밋 전" : ""}</div>` : null}</td>
           <td>${changedCell(e)}</td>
           <td class="num-td">${c.calls || 0} · ${c.sql || 0} · ${c.ex ? html`<span class="state bad">${c.ex}</span>` : 0}${e.truncated ? html` <span class="muted-s">상한</span>` : null}</td>
@@ -2715,6 +2718,8 @@
           <button type="button" class="abtn" onClick=${function () { pinIt(e.rel, !e.pin, props.reload); }}>${e.pin ? "📌 핀 떼기" : "핀 달기"}</button>
           <a class="abtn" href=${src} target="_blank" rel="noopener">새 창<${DS.Icon} paths=${DS.ICON.ext} size=${14} /></a>
           <a class="abtn" href=${U("_/debug.html")}>목록</a>`} />
+      ${flowOf(d, rel) || (e.req || []).length ? html`<p class="vnote">${(e.req || []).map(function (n) { return html`<a key=${n} class="abtn" href=${U("_/request.html", "no=" + n)}>요청 #${n}</a> `; })}
+        ${flowOf(d, rel) ? html`같은 흐름: ${flowOf(d, rel).items.map(function (x) { return x.rel === rel ? html`<b key=${x.rel}> ${x.repo || x.title} </b>` : html`<a key=${x.rel} href=${viewUrl(x.rel)}> ${x.repo || x.title} </a>`; }).reduce(function (a, x, k) { return k ? a.concat(["→", x]) : [x]; }, [])}` : null}</p>` : null}
       <iframe class="trace-frame" key=${rel} src=${src} title=${"실행 흐름: " + e.title} style="width:100%;height:calc(100vh - 210px);min-height:520px;border:1px solid var(--line);border-radius:10px;background:var(--bg)"></iframe>
     </div>`;
   }
@@ -2842,18 +2847,105 @@
     return html`<div class="view">
       <${Head} title="요청작업" sub=${"열린 업무 " + open.length + "건 · 전체 " + rows.length + "건 · " + d.id} />
       <div class="filter-row">${chip("open", "열린 업무")}${chip("work", "업무 전체")}${chip("all", "물음 · 후보까지")}</div>
-      ${list.length ? html`<${Tbl} head=${["번호", "받은 때", "요청", "맡은", "상태", "진행", "결과"]}>${list.map(function (r) {
+      ${list.length ? html`<${Tbl} head=${["번호", "받은 때", "요청", "맡은", "상태", "진행", "결과", ""]}>${list.map(function (r) {
         return html`<tr key=${r.no}><td class="nowrap">#${r.no}</td><td class="nowrap">${r.at}</td>
           <td>${r.label}${r.title && r.text !== r.title ? html`<details class="req-orig"><summary>원문</summary>${r.text}</details>` : null}</td>
           <td>${r.agent}</td><td><${DS.State} k=${ST[r.status] || "wait"}>${r.status}<//></td>
           <td class="nowrap">${r.pct == null ? "-" : (r.units ? r.units + " " : "") + r.pct + "%"}</td>
-          <td>${(r.stale ? "갱신 없음 " + r.stale + "분 · " : "") + (r.result || "-")}</td></tr>`;
+          <td>${(r.stale ? "갱신 없음 " + r.stale + "분 · " : "") + (r.result || "-")}</td>
+          <td class="go-td">${r.work ? html`<a class="abtn" href=${U("_/request.html", "no=" + r.no)} title="이 요청의 바뀐 코드와 실행 흐름">코드 · 실행 흐름</a>` : null}</td></tr>`;
       })}<//>` : html`<${Empty}>${rows.length ? "열린 업무가 없습니다" : "아직 적힌 요청이 없습니다. 기록 방식: kedovi requests mode"}<//>`}
       <${Note}>이 PC 사용자 본인의 요청만 보입니다 (${d.file}). 다른 사람의 요청은 보이지 않습니다. 상태 · 제목은 에이전트가 kedovi requests set 으로 고칩니다<//>
     </div>`;
   }
 
+  /* ── 요청 하나: 바뀐 코드(커밋 · 작성 중) · 실행 흐름 기록 · 진행 (이 PC) ── */
+  var when = function (ms) { return ms ? DS.mdhm(new Date(ms).toISOString()) : ""; };
+  var sum = function (files) { var a = 0, d = 0; files.forEach(function (f) { a += f.add || 0; d += f.del || 0; }); return "+" + a + " −" + d; };
+  /* 통합 diff 글 → 줄마다 색 (파일 머리 · 구간 · 더한 줄 · 뺀 줄) */
+  function DiffText(props) {
+    var lines = String(props.text || "").split("\n");
+    return html`<pre class="req-diff">${lines.map(function (l, i) {
+      var k = /^diff --git /.test(l) ? "f" : /^@@/.test(l) ? "h" : /^\+(?!\+\+ )/.test(l) ? "a" : /^-(?!-- )/.test(l) ? "d" : /^(\+\+\+|---|index |new file|deleted file)/.test(l) ? "m" : "";
+      return html`<span key=${i} class=${k ? "rdl " + k : "rdl"}>${l || " "}</span>`;
+    })}</pre>`;
+  }
+  /* 차이 한 덩이: 펼칠 때 읽는다 (작성 중은 다시 펼치면 새로 읽는다) */
+  function Diff(props) {
+    var s = H.useState(null), d = s[0], set = s[1];
+    var load = function () {
+      set({ wait: true });
+      fetch(DS.url("_api/local/reqdiff?" + props.q), { cache: "no-store" }).then(function (r) { return r.json(); })
+        .then(function (j) { set(j && j.ok ? j : { error: (j && j.error) || "읽지 못했습니다" }); }, function (e) { set({ error: String(e.message || e) }); });
+    };
+    return html`<details class="req-files" onToggle=${function (e) { if (e.target.open) load(); }}>
+      <summary>${props.label}</summary>
+      ${!d || d.wait ? html`<p class="muted-s">불러오는 중…</p>` : d.error ? html`<p class="muted-s">${d.error}</p>` : html`
+        ${d.cut ? html`<p class="vnote">차이가 커서 앞부분만 보입니다. 전체는 터미널에서 git show 로 봅니다</p>` : null}
+        <${DiffText} text=${d.text} />`}
+    </details>`;
+  }
+  var fileList = function (files) { return files.slice(0, 40).map(function (f) { return f.path + (f.new ? " (새 파일)" : f.add == null ? "" : " +" + f.add + " −" + f.del); }).join("\n") + (files.length > 40 ? "\n… 외 " + (files.length - 40) + "개" : ""); };
+  function RequestOne() {
+    var no = DS.param("no");
+    var l = useLocal("request?no=" + enc(no || "")), d = l[0];
+    var ts = H.useState(""), tab = ts[0];
+    var back = html`<a class="abtn" href=${U("_/requests.html")}>요청작업</a>`;
+    if (!d) return html`<${Loading} />`;
+    if (!d.ok) return html`<div class="view"><${Head} title="요청의 코드 · 실행 흐름" acts=${back} /><${Empty}>${d.error}<//></div>`;
+    var repos = d.repos || [], cur = repos.filter(function (r) { return r.name === tab; })[0] || repos[0];
+    var traces = d.traces || [], flows = d.flows || [], units = d.units || [];
+    var tview = function (rel) { return U("_/debug.html", "f=" + enc(rel)); };
+    var byRel = {}; traces.forEach(function (e) { byRel[e.rel] = e; });
+    var inFlow = {}; flows.forEach(function (f) { f.items.forEach(function (x) { inFlow[x.rel] = true; }); });
+    var depth = function (f, x) { var n = 0, p = x; while (p && p.parent && n < 8) { p = f.items.filter(function (y) { return y.rel === p.parent; })[0]; n++; } return n; };
+    return html`<div class="view">
+      <${Head} title=${"#" + d.no + " " + d.label} sub=${d.at + " · " + d.agent + (d.pct == null ? "" : " · " + d.pct + "%")} acts=${back} />
+      <p class="vnote"><${DS.State} k=${ST[d.status] || "wait"}>${d.status}<//> ${d.result || (d.open ? "진행 중인 요청입니다. 15초마다 다시 읽습니다" : "")}</p>
+      ${d.open && d.others ? html`<p class="vnote">진행 중인 요청이 ${d.others + 1}건입니다. 「작성 중」 에는 다른 요청의 변경이 섞여 있을 수 있습니다 (커밋하면 요청별로 갈립니다)</p>` : null}
+
+      <${Card} title=${"바뀐 코드 · repo " + repos.length + "개"} wide=${true}>
+        ${repos.length ? html`<div class="filter-row">${repos.map(function (r) {
+          var n = r.wip.reduce(function (a, w) { return a + w.files.length; }, 0);
+          return html`<button type="button" key=${r.name} class="chip" aria-pressed=${cur.name === r.name} onClick=${function () { ts[1](r.name); }}>${r.name} · 커밋 ${r.commits.length}${n ? " · 작성 중 " + n : ""}</button>`;
+        })}</div>
+        ${cur.wip.map(function (w) {
+          return html`<div class="req-commit" key=${"w" + w.dir}><div class="req-chead"><${DS.State} k="cur">작성 중<//> <b>${w.dir}</b> <span class="muted-s">${w.branch} · 파일 ${w.files.length}개 · 아직 커밋하지 않음</span></div>
+            <pre class="req-flist">${fileList(w.files)}</pre>
+            <${Diff} label="차이 보기" q=${"repo=" + enc(cur.name) + "&dir=" + enc(w.dir)} /></div>`;
+        })}
+        ${cur.commits.map(function (c) {
+          return html`<div class="req-commit" key=${c.sha}><div class="req-chead"><code>${c.short}</code> <b>${c.subject}</b> <span class="muted-s">${when(c.at)} · ${c.author} · 파일 ${c.files.length}개 ${sum(c.files)}${c.by === "메시지" ? " · 메시지의 #번호로 찾음" : ""}</span></div>
+            <pre class="req-flist">${fileList(c.files)}</pre>
+            <${Diff} label="차이 보기" q=${"repo=" + enc(cur.name) + "&sha=" + enc(c.sha)} /></div>`;
+        })}` : html`<${Empty}>이 요청에 이어진 커밋 · 작성 중인 변경이 없습니다. 커밋할 때 지금 요청에 저절로 이어 적습니다 (메시지에 #${d.no} 를 적어도 됩니다)<//>`}
+      <//>
+
+      <${Card} title=${"실행 흐름 기록 " + traces.length + "건"} wide=${true}>
+        ${flows.map(function (f) {
+          return html`<div class="req-commit" key=${f.id}><div class="req-chead"><b>여러 서버 흐름</b> <span class="muted-s">기록 ${f.items.length}건 · ${f.id.slice(0, 8)}</span></div>
+            ${f.items.map(function (x) {
+              return html`<div class="req-flow" key=${x.rel} style=${{ paddingLeft: depth(f, x) * 20 + "px" }}>${x.parent ? "↳ " : ""}<a href=${tview(x.rel)}>${x.repo || "기록"} · ${x.title}</a>
+                <span class="muted-s"> ${x.via ? x.via + (x.how === "주소" ? " (주소로 이음)" : "") : ""}</span></div>`;
+            })}</div>`;
+        })}
+        ${traces.length ? html`<${Tbl} head=${["때", "repo", "기록", "바뀐 줄", "호출 · SQL · 요청", ""]}>${traces.map(function (e) {
+          return html`<tr key=${e.rel}><td class="nowrap">${e.at ? DS.mdhm(e.at) : ""}</td><td>${e.repo}</td><td>${e.title}${inFlow[e.rel] ? html` <span class="muted-s">(흐름)</span>` : null}</td>
+            <td class="nowrap">${e.changed && e.changed.lines ? e.changed.run + "/" + e.changed.lines + " 실행" : "-"}</td>
+            <td class="nowrap">${e.counts ? e.counts.calls + " · " + e.counts.sql + " · " + (e.counts.net || 0) : "-"}</td>
+            <td class="go-td"><${DS.Go} href=${tview(e.rel)} /></td></tr>`;
+        })}<//>` : html`<${Empty}>${d.traceOn ? "이 요청 번호가 붙은 기록이 없습니다. 시험이 돌면 저절로 기록되고, 손으로는 kedovi trace run --test <테스트> --req " + d.no : "trace 팩이 꺼져 있어 실행 흐름을 기록하지 않습니다. 켜기: kedovi upgrade --add trace"}<//>`}
+      <//>
+
+      ${units.length ? html`<${Card} title="진행" wide=${true}><${Tbl} head=${["단위", "지금 단계", "지난 단계", "남은 단계", "끝"]}>${units.map(function (u) {
+        return html`<tr key=${u.unit}><td>${u.unit}</td><td>${u.stage || "-"}</td><td>${u.steps.join(" → ") || "-"}</td><td>${u.left || "-"}</td><td>${u.endedAt ? u.end + " · " + when(u.endedAt) : "-"}</td></tr>`;
+      })}<//><//>` : null}
+      <${Note}>이 PC 의 기록입니다. 커밋은 커밋할 때 훅이 요청에 이어 적은 것과 메시지에 #${d.no} 가 든 것을 모읍니다. 명령: kedovi requests code ${d.no}<//>
+    </div>`;
+  }
+
   V.reports = gate("보고", Reports, "pc");
+  V.request = gate("요청의 코드 · 실행 흐름", RequestOne, "pc");
   V.handoffs = gate("로드맵 · 핸드오프", Handoffs, "live");
   V.requests = gate("요청작업", Requests, "pc");
 })();

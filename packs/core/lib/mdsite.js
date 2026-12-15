@@ -540,7 +540,7 @@ function build(input, opts = {}) {
   // 왼쪽 메뉴: 쪽마다 넣지 않고 한 파일 (문서가 많아도 쪽 크기가 그대로). 주소는 사이트 맨 위 기준, site.js 가 그 쪽 기준으로 바꾸고 지금 문서를 표시한다
   // pages = 앱이 새로고침 없이 옮겨 다니는 쪽 (문서 · 폴더 · 전체 인쇄). 화면설계서 · ERD 뷰어는 따로 연다
   // v = 나중에 읽는 파일의 버전 (맨 끝에서 채운다)
-  pages['assets/nav.js'] = `window.DS_NAV = ${JSON.stringify({ key: cfg.title || opts.title || '문서', groups: navG, ...(virt.length ? { project: true, home: virt[0].page, me: virt.filter((v) => v.tab === '나').map((v) => ({ p: v.page, t: v.t, v: v.view, sec: v.sec || '' })) } : {}), pages: [...env0.spa].sort(), v: {} }).replace(/</g, '\\u003c')};\n`;
+  pages['assets/nav.js'] = `window.DS_NAV = ${JSON.stringify({ key: cfg.title || opts.title || '문서', groups: navG, ...(virt.length ? { project: true, home: virt[0].page, me: virt.filter((v) => v.tab === '나').map((v) => ({ p: v.page, t: v.t, v: v.view, sec: v.sec || '', ...(v.hidden ? { hide: 1 } : {}) })) } : {}), pages: [...env0.spa].sort(), v: {} }).replace(/</g, '\\u003c')};\n`;
   // 본문 검색 색인: 절(## · ###)마다 글자. 처음 검색할 때만 읽는다
   pages['assets/search-text.js'] = `/* 생성물: kedovi docs build. 본문 검색 색인 */\nwindow.DS_TEXT = ${JSON.stringify(env0.texts).replace(/</g, '\\u003c')};\n`;
   pages['assets/search.js'] = searchJs({
@@ -650,6 +650,7 @@ const VIRTUAL = [
   { view: 'me', page: '_/me.html', t: '프로필', tab: '나' },
   { view: 'me-work', page: '_/me/work.html', t: 'TODO', tab: '나' },
   { view: 'requests', page: '_/requests.html', t: '요청작업', tab: '나', local: 'records' },
+  { view: 'request', page: '_/request.html', t: '요청의 코드 · 실행 흐름', tab: '나', local: 'records', hidden: true },
   { view: 'me-mentions', page: '_/me/mentions.html', t: '나를 부른 의견', tab: '나' },
   { view: 'me-comments', page: '_/me/comments.html', t: '내가 쓴 의견', tab: '나' },
   { view: 'me-saved', page: '_/me/saved.html', t: '즐겨찾기 · 최근 본', tab: '나', sec: '모아 둔 것' },

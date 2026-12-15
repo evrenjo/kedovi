@@ -2,7 +2,8 @@
 /*
  * kedovi trace auto                      상태 (켜짐 · 건수 · 진행 중)
  * kedovi trace auto on|off               켜기 · 끄기 (이 PC, 기본 켬). 끄면 훅 · 리뷰가 부르지 않는다
- * kedovi trace auto run [--from review|test] [--max 3] [--cwd <폴더>] [--repo <이름>] [--dry-run] [--wait]
+ * kedovi trace auto run [--from review|test|done] [--req <요청 번호>] [--max 3] [--cwd <폴더>] [--repo <이름>] [--dry-run] [--wait]
+ *   --req: 그 요청의 커밋이 바꾼 코드로 고르고(없으면 지금 git 차이) 기록에 요청 번호를 붙인다. 요청을 완료로 닫을 때 kedovi requests 가 --from done 으로 부른다
  *   고르기: 워크스페이스 코드 repo 마다 git 차이(store.changes) → 바뀐 테스트 파일의 바뀐 테스트 > 바뀐 소스 이름이 든 테스트 파일 (이름 짝 · 바뀐 함수 이름을 부르는 테스트 먼저)
  *   같은 바뀐 내용(지문) · 같은 테스트는 다시 기록하지 않는다 (auto-done.json). 한 번에 하나만 돌고(auto.lock), 도는 중에 또 부르면 끝난 뒤 한 번 더 본다
  *   기본은 떼어 낸 프로세스로 돌고 바로 끝난다 (--wait = 이 자리에서). 기록 로그 = .agents/traces/auto.log
@@ -185,7 +186,33 @@ const pyCandidates = (dir, ch) => pick(dir, ch, PY);
 const jsCandidates = (dir, ch) => pick(dir, ch, JS);
 
 /** 워크스페이스 repo 마다 고른 테스트 → [{ repo, dir, lang, id, score, why, key }] (점수 높은 것 먼저) */
-function candidates(root, { cwd = null, repo = null } = {}) {
+/**
+ * 요청(장부 #번호)의 커밋들이 바꾼 줄 → store.changes 와 같은 모양 { files: { 폴더 기준 경로: [줄] }, key } (커밋이 없으면 null)
+ * 줄 번호는 커밋마다의 것이라 뒤 커밋이 줄을 밀었으면 조금 어긋난다. 테스트 고르기(어느 테스트 파일 · 함수인가)에는 충분하다
+ */
+function reqChanges(root, ws, r, pdir, req) {
+  let R;
+  try { R = require(path.join(__dirname, '..', '..', 'core', 'lib', 'reqlinks.js')); } catch { return null; }
+  const commits = R.commitsOf(root, r, req);
+  if (!commits.length) return null;
+  const g = (args) => { const x = spawnSync('git', ['-C', r.dir, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 20000 }); return x.status === 0 ? x.stdout : ''; };
+  const top = g(['rev-parse', '--show-toplevel']).trim();
+  let rel = '';
+  try { rel = path.relative(fs.realpathSync(top), fs.realpathSync(pdir)).split(path.sep).join('/'); } catch { /* 같은 폴더 */ }
+  if (rel.startsWith('..')) rel = path.relative(r.dir, pdir).split(path.sep).join('/'); // worktree: repo 안의 같은 자리
+  const files = {};
+  for (const c of commits) {
+    for (const [f, lines] of Object.entries(store.parseDiff(g(['show', '-U0', '--no-color', '--no-ext-diff', '--no-renames', '--format=', c.sha])))) {
+      if (rel && !f.startsWith(`${rel}/`)) continue;
+      const k = rel ? f.slice(rel.length + 1) : f;
+      if (!fs.existsSync(path.join(pdir, k))) continue; // 그 뒤 지워진 파일
+      files[k] = [...new Set([...(files[k] || []), ...lines])].sort((a, b) => a - b);
+    }
+  }
+  return { files, key: `req${req}:${commits.map((c) => c.short).join('.')}`.slice(0, 120) };
+}
+
+function candidates(root, { cwd = null, repo = null, req = null } = {}) {
   const T = require('./trace');
   let ws = null;
   try { ws = require(path.join(__dirname, '..', '..', 'core', 'lib', 'workspace.js')).load(root); } catch { return []; }
@@ -202,7 +229,7 @@ function candidates(root, { cwd = null, repo = null } = {}) {
     const lang = T.dirLang(dir);
     if (!lang) continue;
     const pdir = lang === 'node' ? T.jsDir(dir) || dir : dir;
-    const ch = store.changes(pdir);
+    const ch = (req && reqChanges(root, ws, r, pdir, Number(req))) || store.changes(pdir);
     if (!ch || !Object.keys(ch.files).length) continue;
     const list = lang === 'java' ? javaCandidates(pdir, ch) : lang === 'python' ? pyCandidates(pdir, ch) : jsCandidates(pdir, ch);
     const seen = new Set();
@@ -247,13 +274,20 @@ function runHere(root, opts) {
       let done = [];
       try { done = JSON.parse(fs.readFileSync(doneOf(root), 'utf8')); } catch { /* 처음 */ }
       const doneSet = new Set(done);
-      const picks = candidates(root, { cwd: opts.cwd, repo: opts.repo }).filter((c) => !doneSet.has(c.key)).slice(0, max);
+      const picks = candidates(root, { cwd: opts.cwd, repo: opts.repo, req: opts.req }).filter((c) => !doneSet.has(c.key)).slice(0, max);
       if (!picks.length) { log(root, `${opts.from || '직접'}: 새로 기록할 테스트 없음`); }
       for (const c of picks) {
         log(root, `${opts.from || '직접'}: ${c.repo} ${c.id} (${c.why}) 기록 시작`);
-        const r = spawnSync(process.execPath, [path.join(__dirname, 'trace.js'), 'run', '--test', c.id, '--dir', c.dir, '--timeout', String(opts.timeout || 600)], {
-          cwd: root, encoding: 'utf8', timeout: (Number(opts.timeout) || 600) * 1000 + 60000, maxBuffer: 32 * 1024 * 1024,
-          env: { ...process.env, KEDOVI_TRACE_ORIGIN: JSON.stringify({ from: opts.from || 'manual', why: c.why, test: c.id }) },
+        // 뒤에서 도는 기록이라 우선순위를 낮춘다 (사람이 돌리는 빌드 · 시험을 밀어내지 않게). nice 가 없는 곳(Windows)은 그대로
+        const traceArgs = [path.join(__dirname, 'trace.js'), 'run', '--test', c.id, '--dir', c.dir, '--timeout', String(opts.timeout || 600)];
+        const heavy = path.join(__dirname, '..', '..', 'core', 'bin', 'heavy.js');
+        let argv = [...(process.platform === 'win32' ? [process.execPath] : ['nice', '-n', '10', process.execPath]), ...traceArgs];
+        // 요청을 닫을 때의 기록은 급하지 않다: 무거운 시험 줄(kedovi heavy)에 서서 다른 시험 · 빌드와 겹치지 않게
+        const queued = opts.from === 'done' && fs.existsSync(heavy);
+        if (queued) argv = [process.execPath, heavy, 'run', '--name', '실행 흐름 자동 기록', '--no-mise', '--', ...argv];
+        const r = spawnSync(argv[0], argv.slice(1), {
+          cwd: root, encoding: 'utf8', timeout: (Number(opts.timeout) || 600) * 1000 + (queued ? 1800000 : 60000), maxBuffer: 32 * 1024 * 1024,
+          env: { ...process.env, KEDOVI_TRACE_ORIGIN: JSON.stringify({ from: opts.from || 'manual', why: c.why, test: c.id }), ...(opts.req ? { KEDOVI_TRACE_REQ: String(opts.req) } : {}) },
         });
         const out = `${r.stdout || ''}${r.stderr || ''}`.trim().split('\n').slice(-6).join(' | ');
         log(root, `  → ${r.status === 0 ? '됨' : `실패(${r.status})`}: ${out}`);
@@ -276,11 +310,22 @@ function runDetached(root, opts) {
   child.unref();
 }
 
+/** 이 워크스페이스에서 trace 팩이 켜져 있나 (workspace.json packs. 워크스페이스 밖이면 켜진 것으로 본다) */
+function packOn(root) {
+  try { const w = JSON.parse(fs.readFileSync(path.join(root, 'workspace.json'), 'utf8')); return !Array.isArray(w.packs) || w.packs.includes('trace'); } catch { return true; }
+}
+
 function main(root, args, opts) {
   const sub = args[0];
   const s = store.settings(root);
   if (!sub || sub === 'status') {
     const cur = running(root);
+    // 팩이 꺼져 있으면 훅이 등록되지 않아 설정이 켜져 있어도 아무것도 기록되지 않는다
+    if (!packOn(root)) {
+      console.log(`자동 기록: 동작 안 함 (trace 팩이 꺼져 있어 훅이 등록되지 않았습니다. 이 PC 설정은 ${s.auto ? '켜짐' : '꺼짐'})`);
+      console.log('켜기: kedovi upgrade --add trace (팀 설정 workspace.json 이 바뀝니다) · 손으로 한 건: kedovi trace run --test <테스트>');
+      return;
+    }
     console.log(`자동 기록: ${s.auto ? '켜짐' : '꺼짐'} (리뷰 · 테스트가 끝나면 바뀐 코드의 테스트 ${s.max}건까지) · 보관 ${s.keep}건 · ${s.keepMB}MB${cur ? ` · 지금 기록 중 (${cur.from || '직접'})` : ''}`);
     console.log(`로그: ${path.relative(root, logOf(root))} · 켜기 · 끄기: kedovi trace auto on|off · 지금 돌리기: kedovi trace auto run`);
     return;
@@ -290,12 +335,12 @@ function main(root, args, opts) {
     console.log(sub === 'on' ? '✔ 자동 기록 켬: 리뷰 · 테스트가 끝나면 바뀐 코드의 테스트를 뒤에서 기록' : '✔ 자동 기록 끔');
     return;
   }
-  if (sub !== 'run') { console.error('✖ 사용법: kedovi trace auto [on|off|run] [--from review|test] [--max 3] [--dry-run] [--wait]'); process.exitCode = 1; return; }
-  if (opts.from && !['review', 'test', 'manual'].includes(opts.from)) { console.error('✖ --from 은 review · test · manual'); process.exitCode = 1; return; }
+  if (sub !== 'run') { console.error('✖ 사용법: kedovi trace auto [on|off|run] [--from review|test|done] [--req <요청 번호>] [--max 3] [--dry-run] [--wait]'); process.exitCode = 1; return; }
+  if (opts.from && !['review', 'test', 'done', 'manual'].includes(opts.from)) { console.error('✖ --from 은 review · test · done · manual'); process.exitCode = 1; return; }
   // 훅 · 리뷰가 부를 때(--from)는 꺼져 있으면 조용히 끝난다. 사람이 직접 부르면 꺼져 있어도 돈다
   if (opts.from && opts.from !== 'manual' && !s.auto) return;
   if (opts.dryRun) {
-    const list = candidates(root, { cwd: opts.cwd, repo: opts.repo });
+    const list = candidates(root, { cwd: opts.cwd, repo: opts.repo, req: opts.req });
     if (!list.length) { console.log('바뀐 코드가 지나는 테스트를 찾지 못했습니다 (git 차이 없음 · 테스트 없음)'); return; }
     for (const c of list.slice(0, Number(opts.max) || s.max)) console.log(`${c.repo} · ${c.id} · ${c.why}`);
     if (list.length > (Number(opts.max) || s.max)) console.log(`(후보 ${list.length}개 중 ${Number(opts.max) || s.max}개)`);
@@ -315,4 +360,4 @@ if (require.main === module && process.argv[2] === 'detached') {
   try { const { root, opts } = JSON.parse(process.argv[3] || '{}'); runHere(root, opts || {}); } catch (e) { /* 조용히 */ }
 }
 
-module.exports = { main, candidates, namesIn, words, runHere, JAVA, PY, JS };
+module.exports = { main, packOn, reqChanges, candidates, namesIn, words, runHere, JAVA, PY, JS };
